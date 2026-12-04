@@ -100,7 +100,10 @@ OlharPresente/
 │   ├── Dockerfile
 │   ├── Program.cs
 │   └── appsettings.json
-├── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + Coverlet)
+├── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + NSubstitute + Coverlet)
+│   └── UseCases/
+│       ├── CadastrarBiometriaUseCaseTests.cs
+│       └── RealizarCheckInFacialUseCaseTests.cs
 └── vision-service/                  # Microserviço Python de visão computacional (FastAPI + InsightFace)
     ├── Dockerfile
     ├── requirements.txt
@@ -270,13 +273,22 @@ Serviço stateless em **Python 3.11 + FastAPI** responsável por detectar rostos
 
 ---
 
+## Testes Unitários (`OlharPresente.TestesUnitarios`)
+
+Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os principais fluxos críticos da camada de aplicação de forma isolada:
+
+- **`CadastrarBiometriaUseCaseTests`** (4 cenários): obrigatoriedade do consentimento LGPD (sem acionar o serviço de visão), rejeição de imagens com múltiplos rostos, primeiro cadastro de vetor de 512 dimensões e atualização do vetor existente sem duplicação.
+- **`RealizarCheckInFacialUseCaseTests`** (5 cenários): bloqueio quando o evento não está `EmAndamento`, rosto não reconhecido/não inscrito, registro de presença com notificação em tempo real, idempotência sem duplicar registro ou renotificar e bloqueio para inscrição cancelada.
+
+---
+
 ## Tecnologias Utilizadas
 
 - **Backend**: **.NET 11** (`net11.0`) / **C#**, **ASP.NET Core Web API**, **SignalR**, **JwtBearer** (`11.0.0`), **Swashbuckle.AspNetCore** (`11.0.1`), **Microsoft.Extensions.Http.Resilience** (`11.0.1`)
 - **Persistência**: **PostgreSQL 17 + `pgvector`** (`pgvector/pgvector:pg17`), **Entity Framework Core 11**, **Npgsql** (`11.0.0`) e **Pgvector.EntityFrameworkCore** (`0.3.0`)
 - **Segurança**: **BCrypt.Net-Next** (`4.2.0`) e **System.IdentityModel.Tokens.Jwt** (`8.25.0`)
 - **Visão Computacional**: **Python 3.11**, **FastAPI**, **Uvicorn**, **InsightFace** (`0.7.3` / `buffalo_s`), **ONNX Runtime** (`1.20.1`) e **OpenCV Headless**
-- **Infraestrutura e Testes**: **Docker / Docker Compose**, **pgAdmin 4**, **xUnit** (`2.9.3`) e **Coverlet** (`6.0.4`)
+- **Infraestrutura e Testes**: **Docker / Docker Compose**, **pgAdmin 4**, **xUnit** (`2.9.3`), **NSubstitute** (`6.2.0`) e **Coverlet** (`6.0.4`)
 
 ---
 
@@ -338,5 +350,6 @@ dotnet test OlharPresente.slnx
 - [x] Persistência (`EF Core` + `PostgreSQL/pgvector` + índice HNSW), repositórios, `UsuarioConfiguration`, migration inicial (`InitialCreate`), segurança (`BCrypt`/`JWT`) e cliente HTTP resiliente na camada `Infrastructure`
 - [x] Endpoints REST, SignalR (`/hubs/presenca`), middleware global de exceções, autenticação JWT e Swagger na camada `Api`
 - [x] Microserviço `vision-service` (Python + FastAPI + InsightFace `buffalo_s`) e orquestração completa via `docker-compose.yml`
-- [ ] Cobertura de testes unitários para regras de domínio e casos de uso
+- [x] Testes unitários dos casos de uso críticos (`CadastrarBiometriaUseCase` e `RealizarCheckInFacialUseCase` com xUnit + NSubstitute)
+- [ ] Expansão da cobertura de testes unitários para demais casos de uso e entidades de domínio
 - [ ] Frontend web (Angular) integrado à API e ao Hub SignalR
