@@ -257,7 +257,7 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 
 - **Hub em Tempo Real (`/hubs/presenca`)**: restrito a `Administrador`, aceita token JWT via query string (`?access_token=...`), agrupa conexões por evento (`EntrarNoGrupoEvento` / `SairDoGrupoEvento` no grupo `evento-{eventoAulaId}`) e envia o evento `ReceberNovoCheckIn` via `NotificadorPresencaSignalR`.
 - **Tratamento Global de Erros (`TratamentoExcecoesMiddleware`)**: traduz `RegraNegocioException` em HTTP `422 Unprocessable Entity` e erros inesperados em HTTP `500`, retornando JSON padronizado (`sucesso`, `erro`, `timestamp`).
-- **CORS e Startup**: política `CorsAngular` liberada para `http://localhost:4200` com credenciais, Swagger UI com suporte a autenticação `Bearer` em desenvolvimento e aplicação automática de migrations (`db.Database.MigrateAsync()`) na inicialização.
+- **CORS e Startup**: política `CorsAngular` liberada para `http://localhost:4200` com credenciais, Swagger UI com suporte a autenticação `Bearer` em desenvolvimento (com redirecionamento automático de `/` para `/swagger`) e aplicação automática de migrations (`db.Database.MigrateAsync()`) na inicialização.
 
 ---
 
@@ -268,6 +268,7 @@ Serviço stateless em **Python 3.11 + FastAPI** responsável por detectar rostos
 - **Motor Facial (`app/motor_facial.py`)**: utiliza **InsightFace** com o modelo `buffalo_s` (`CPUExecutionProvider`, `det_size=(640, 640)`) carregado uma única vez no `lifespan` do FastAPI e pré-baixado durante o `docker build`.
 - **Regras de captura**: valida se o upload é `image/*` não vazio, recusa imagens sem rosto ou com mais de um rosto detectado e retorna `vetor` (512 floats) e `confianca_deteccao`.
 - **Endpoints**:
+  - `GET /` — redireciona automaticamente para `/docs` (Swagger UI do FastAPI).
   - `GET /health` — verificação de saúde do serviço.
   - `POST /api/v1/vetores/extrair` — recebe `imagem` (`multipart/form-data`) e retorna `ExtracaoVetorResponse`.
 
@@ -316,9 +317,9 @@ Serviços expostos por padrão:
 
 | Serviço | URL / Porta | Observação |
 | --- | --- | --- |
-| **API + Swagger UI** | `http://localhost:5295/swagger` | Migrations aplicadas automaticamente no startup |
-| **Vision Service** | `http://localhost:8000/health` | FastAPI + InsightFace `buffalo_s` |
-| **PostgreSQL + pgvector** | `localhost:5432` | Banco `olhar_presente_db` |
+| **API + Swagger UI** | `http://localhost:5295` | Redireciona `/` → `/swagger`; migrations aplicadas automaticamente no startup |
+| **Vision Service** | `http://localhost:8000` | Redireciona `/` → `/docs` (FastAPI + InsightFace `buffalo_s`; healthcheck em `/health`) |
+| **PostgreSQL + pgvector** | `localhost:5432` | Banco `olhar_presente_db` (protocolo PostgreSQL, sem interface HTTP) |
 | **pgAdmin 4** *(profile `tools`)* | `http://localhost:5050` | Login padrão: `admin@olharpresente.com` / `admin` (host interno: `postgres`) |
 
 ### Opção 2: Execução local com .NET SDK
