@@ -1,16 +1,19 @@
 # OlharPresente
 
-Sistema de controle de presença em eventos e aulas por meio de **reconhecimento facial** (com suporte a **fallback manual** e conformidade com consentimento **LGPD**), estruturado em **.NET** seguindo princípios de **Domain-Driven Design (DDD)** e **Arquitetura em Camadas**.
+Sistema de controle de presença em eventos e aulas por meio de **reconhecimento facial** (com suporte a **fallback manual** e conformidade com consentimento **LGPD**), estruturado com backend em **.NET 11** (**DDD** + **Arquitetura em Camadas**), microserviço de visão computacional em **Python / FastAPI / InsightFace (`buffalo_s`)** e persistência vetorial em **PostgreSQL + `pgvector`**.
 
 ---
 
 ## Visão Geral da Arquitetura
 
-A solução (`OlharPresente.slnx`) está organizada para separar responsabilidades de domínio, aplicação, infraestrutura, exposição HTTP e testes, além de prever a integração futura com um serviço dedicado de visão computacional (`Vision-service`).
+A solução (`OlharPresente.slnx`) combina um backend em camadas DDD com um microserviço dedicado de visão computacional (`vision-service`) e orquestração completa via **Docker Compose**.
 
 ```text
 OlharPresente/
 ├── OlharPresente.slnx
+├── docker-compose.yml               # Orquestração (PostgreSQL/pgvector, Vision Service, API e pgAdmin)
+├── .env.example                     # Modelo de variáveis de ambiente
+├── .dockerignore
 ├── OlharPresente.Domain/            # Entidades, enums, interfaces, exceções e regras de negócio
 │   ├── Entities/
 │   │   ├── Usuario.cs
@@ -68,7 +71,10 @@ OlharPresente/
 │   │   │   ├── RegistroPresencaConfiguration.cs
 │   │   │   └── UsuarioConfiguration.cs
 │   │   ├── Context/
-│   │   │   └── OlharPresenteDbContext.cs
+│   │   │   ├── OlharPresenteDbContext.cs
+│   │   │   └── OlharPresenteDbContextFactory.cs
+│   │   ├── Migrations/
+│   │   │   └── 20261204170339_InitialCreate.cs
 │   │   └── Repositories/
 │   │       ├── BiometriaFacialRepositorio.cs
 │   │       ├── EventoAulaRepositorio.cs
@@ -91,24 +97,33 @@ OlharPresente/
 │   │   └── NotificadorPresencaSignalR.cs
 │   ├── Middlewares/
 │   │   └── TratamentoExcecoesMiddleware.cs
+│   ├── Dockerfile
 │   ├── Program.cs
 │   └── appsettings.json
-└── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + Coverlet)
+├── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + Coverlet)
+└── vision-service/                  # Microserviço Python de visão computacional (FastAPI + InsightFace)
+    ├── Dockerfile
+    ├── requirements.txt
+    └── app/
+        ├── __init__.py
+        ├── main.py
+        ├── motor_facial.py
+        └── schemas.py
 ```
 
-### Dependências entre Projetos
+### Dependências entre Projetos e Serviços
 
 ```mermaid
 flowchart TD
-    Api["OlharPresente.Api"] --> App["OlharPresente.Application"]
+    Api["OlharPresente.Api (.NET 11)"] --> App["OlharPresente.Application"]
     Api --> Infra["OlharPresente.Infrastructure"]
     Infra --> App
+    Infra --> PG[("PostgreSQL 17 + pgvector")]
+    Infra -. "HTTP /api/v1/vetores/extrair" .-> Vision["vision-service (FastAPI + buffalo_s)"]
     App --> Domain["OlharPresente.Domain"]
     Tests["OlharPresente.TestesUnitarios"] --> App
     Tests --> Domain
 ```
-
-> Na solução `OlharPresente.slnx`, há também a pasta de solução `/Vision-service/`, reservada para o serviço de visão computacional responsável pela extração e comparação dos embeddings faciais de 512 dimensões.
 
 ---
 
@@ -178,13 +193,14 @@ A camada `OlharPresente.Infrastructure` implementa persistência relacional e ve
 
 ### Persistência (PostgreSQL + EF Core + pgvector)
 
-- **`OlharPresenteDbContext`**: implementa `DbContext` e `IUnitOfWork`, habilita a extensão PostgreSQL `vector` (`HasPostgresExtension("vector")`) e registra as configurações Fluent API do assembly.
-- **Mapeamentos (`Persistence/Configurations/`)**:
-  - `biometrias_faciais`: coluna `vetor_facial` mapeada como `vector(512)` via `ValueConverter<float[], Vector>` com índice único em `usuario_id`.
+- **`OlharPresenteDbContext` e `OlharPresenteDbContextFactory`**: implementam `DbContext`, `IUnitOfWork` e `IDesignTimeDbContextFactory`, habilitam a extensão PostgreSQL `vector` (`HasPostgresExtension("vector")` + `UseVector()`) e aplicam as configurações Fluent API do assembly.
+- **Mapeamentos (`Persistence/Configurations/`) — padronizados em `snake_case`**:
+  - `usuarios`: índices únicos em `email` e `documento`.
+  - `biometrias_faciais`: coluna `vetor_facial` mapeada como `vector(512)` via `ValueConverter<float[], Vector>`, índice único em `usuario_id` e índice vetorial **HNSW** (`vector_cosine_ops`) em `vetor_facial`.
   - `eventos_aulas`: índice composto em `(status, data_hora_inicio)`.
   - `inscricoes`: índice único em `(evento_aula_id, usuario_id)`.
   - `registros_presenca`: índice único em `inscricao_id` garantindo idempotência no nível do banco e `nivel_confianca` com precisão `(5, 4)`.
-  - `UsuarioConfiguration`: estrutura criada (pendente de implementação do mapeamento snake_case da tabela `usuarios`).
+- **Migration Inicial (`Persistence/Migrations/20261204170339_InitialCreate.cs`)**: cria a extensão `vector`, todas as tabelas, chaves estrangeiras, índices únicos e índice HNSW; aplicada automaticamente pela API na inicialização via `MigrateAsync()`.
 - **Busca Vetorial (`BiometriaFacialRepositorio`)**: executa consulta SQL direta utilizando o operador de distância de cosseno `<=>` do `pgvector`, filtrando apenas participantes com inscrição confirmada no evento e usuários ativos, retornando a correspondência de maior similaridade acima do limiar mínimo.
 
 ### Segurança e Integração Externa
@@ -242,44 +258,68 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 
 ---
 
+## Microserviço de Visão Computacional (`vision-service`)
+
+Serviço stateless em **Python 3.11 + FastAPI** responsável por detectar rostos e extrair embeddings faciais normalizados (L2) de **512 dimensões**, descartando a imagem original em memória.
+
+- **Motor Facial (`app/motor_facial.py`)**: utiliza **InsightFace** com o modelo `buffalo_s` (`CPUExecutionProvider`, `det_size=(640, 640)`) carregado uma única vez no `lifespan` do FastAPI e pré-baixado durante o `docker build`.
+- **Regras de captura**: valida se o upload é `image/*` não vazio, recusa imagens sem rosto ou com mais de um rosto detectado e retorna `vetor` (512 floats) e `confianca_deteccao`.
+- **Endpoints**:
+  - `GET /health` — verificação de saúde do serviço.
+  - `POST /api/v1/vetores/extrair` — recebe `imagem` (`multipart/form-data`) e retorna `ExtracaoVetorResponse`.
+
+---
+
 ## Tecnologias Utilizadas
 
-- **.NET 11** (`net11.0`) / **C#** (com `Nullable` e `ImplicitUsings` habilitados)
-- **ASP.NET Core Web API**, **SignalR**, **JwtBearer** (`11.0.0`), **Swashbuckle.AspNetCore** (`11.0.1`) e **Microsoft.AspNetCore.OpenApi** (`11.0.0`)
-- **Entity Framework Core 11** + **Npgsql** (`11.0.0`) + **Pgvector.EntityFrameworkCore** (`0.3.0`) para PostgreSQL com busca vetorial
-- **BCrypt.Net-Next** (`4.2.0`) e **System.IdentityModel.Tokens.Jwt** (`8.25.0`) para autenticação e segurança
-- **Microsoft.Extensions.Http.Resilience** (`11.0.1`) para resiliência na comunicação HTTP com o serviço de visão computacional
-- **xUnit** (`2.9.3`) e **Coverlet** (`6.0.4`) para testes unitários e cobertura
+- **Backend**: **.NET 11** (`net11.0`) / **C#**, **ASP.NET Core Web API**, **SignalR**, **JwtBearer** (`11.0.0`), **Swashbuckle.AspNetCore** (`11.0.1`), **Microsoft.Extensions.Http.Resilience** (`11.0.1`)
+- **Persistência**: **PostgreSQL 17 + `pgvector`** (`pgvector/pgvector:pg17`), **Entity Framework Core 11**, **Npgsql** (`11.0.0`) e **Pgvector.EntityFrameworkCore** (`0.3.0`)
+- **Segurança**: **BCrypt.Net-Next** (`4.2.0`) e **System.IdentityModel.Tokens.Jwt** (`8.25.0`)
+- **Visão Computacional**: **Python 3.11**, **FastAPI**, **Uvicorn**, **InsightFace** (`0.7.3` / `buffalo_s`), **ONNX Runtime** (`1.20.1`) e **OpenCV Headless**
+- **Infraestrutura e Testes**: **Docker / Docker Compose**, **pgAdmin 4**, **xUnit** (`2.9.3`) e **Coverlet** (`6.0.4`)
 
 ---
 
 ## Como Executar Localmente
 
-### Pré-requisitos
+### Opção 1: Docker Compose (Recomendado)
 
-- [.NET 11 SDK](https://dotnet.microsoft.com/) instalado
-- Instância **PostgreSQL** com a extensão **`pgvector`** habilitada (para execução da API e migrations)
-
-### Restaurar e compilar a solução
+Pré-requisito: [Docker Desktop](https://www.docker.com/products/docker-desktop/) (ou Docker Engine + Compose).
 
 ```bash
 git clone https://github.com/leonardo-castriola/OlharPresente.git
 cd OlharPresente
-dotnet restore OlharPresente.slnx
-dotnet build OlharPresente.slnx
+
+# Crie o .env local a partir do exemplo (ajuste senhas se desejar)
+cp .env.example .env
+
+# Sobe toda a stack: PostgreSQL (pgvector) + Vision Service + API (.NET 11 com migrations automáticas)
+docker compose up --build
+
+# Opcional: subir também o pgAdmin (profile tools)
+docker compose --profile tools up --build
 ```
 
-### Executar a API
+Serviços expostos por padrão:
+
+| Serviço | URL / Porta | Observação |
+| --- | --- | --- |
+| **API + Swagger UI** | `http://localhost:5295/swagger` | Migrations aplicadas automaticamente no startup |
+| **Vision Service** | `http://localhost:8000/health` | FastAPI + InsightFace `buffalo_s` |
+| **PostgreSQL + pgvector** | `localhost:5432` | Banco `olhar_presente_db` |
+| **pgAdmin 4** *(profile `tools`)* | `http://localhost:5050` | Login padrão: `admin@olharpresente.com` / `admin` (host interno: `postgres`) |
+
+### Opção 2: Execução local com .NET SDK
+
+Pré-requisitos: [.NET 11 SDK](https://dotnet.microsoft.com/) e PostgreSQL com extensão `pgvector` em execução.
 
 ```bash
+dotnet restore OlharPresente.slnx
+dotnet build OlharPresente.slnx
 dotnet run --project OlharPresente.Api
 ```
 
-Por padrão (`launchSettings.json`), a API sobe em:
-- **HTTP**: `http://localhost:5295`
-- **HTTPS**: `https://localhost:7265`
-
-Em ambiente de desenvolvimento (`ASPNETCORE_ENVIRONMENT=Development`), a documentação interativa fica disponível no **Swagger UI** (`/swagger`).
+Por padrão (`launchSettings.json`), a API sobe em `http://localhost:5295` e `https://localhost:7265` (Swagger em `/swagger`).
 
 ### Executar os testes unitários
 
@@ -295,7 +335,8 @@ dotnet test OlharPresente.slnx
 - [x] Modelagem rica da camada de domínio (`Usuario`, `BiometriaFacial`, `EventoAula`, `Inscricao`, `RegistroPresenca`, enums e `RegraNegocioException`)
 - [x] Definição dos contratos de repositório e `IUnitOfWork` em `OlharPresente.Domain/Interfaces`
 - [x] DTOs, interfaces de serviço e todos os 8 casos de uso implementados na camada `Application`
-- [x] Persistência (`EF Core` + `PostgreSQL/pgvector`), repositórios, segurança (`BCrypt`/`JWT`) e cliente HTTP resiliente na camada `Infrastructure` (resta concluir `UsuarioConfiguration` e gerar migrations)
+- [x] Persistência (`EF Core` + `PostgreSQL/pgvector` + índice HNSW), repositórios, `UsuarioConfiguration`, migration inicial (`InitialCreate`), segurança (`BCrypt`/`JWT`) e cliente HTTP resiliente na camada `Infrastructure`
 - [x] Endpoints REST, SignalR (`/hubs/presenca`), middleware global de exceções, autenticação JWT e Swagger na camada `Api`
+- [x] Microserviço `vision-service` (Python + FastAPI + InsightFace `buffalo_s`) e orquestração completa via `docker-compose.yml`
 - [ ] Cobertura de testes unitários para regras de domínio e casos de uso
-- [ ] Desenvolvimento e integração do `Vision-service` (`buffalo_s`) para extração de vetores faciais
+- [ ] Frontend web (Angular) integrado à API e ao Hub SignalR
