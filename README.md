@@ -11,7 +11,7 @@ A solução (`OlharPresente.slnx`) está organizada para separar responsabilidad
 ```text
 OlharPresente/
 ├── OlharPresente.slnx
-├── OlharPresente.Domain/            # Entidades, enums, exceções e regras de negócio
+├── OlharPresente.Domain/            # Entidades, enums, interfaces, exceções e regras de negócio
 │   ├── Entities/
 │   │   ├── Usuario.cs
 │   │   ├── BiometriaFacial.cs
@@ -23,6 +23,13 @@ OlharPresente/
 │   │   ├── EnumStatusEvento.cs
 │   │   ├── EnumStatusInscricao.cs
 │   │   └── EnumMetodoCheckIn.cs
+│   ├── Interfaces/
+│   │   ├── IUsuarioRepositorio.cs
+│   │   ├── IBiometriaFacialRepositorio.cs
+│   │   ├── IEventoAulaRepositorio.cs
+│   │   ├── IInscricaoRepositorio.cs
+│   │   ├── IRegistroPresencaRepositorio.cs
+│   │   └── IUnitOfWork.cs
 │   └── Exceptions/
 │       └── RegraNegocioException.cs
 ├── OlharPresente.Application/       # Casos de uso, serviços de aplicação e DTOs
@@ -67,6 +74,17 @@ A camada `OlharPresente.Domain` concentra as invariantes e regras de negócio do
 - **`EnumStatusEvento`**: `Agendado` (1), `EmAndamento` (2), `Encerrado` (3), `Cancelado` (4)
 - **`EnumStatusInscricao`**: `Confirmada` (1), `Cancelada` (2)
 - **`EnumMetodoCheckIn`**: `ReconhecimentoFacial` (1), `ManualFallback` (2)
+
+### Interfaces de Repositório e Unidade de Trabalho
+
+| Contrato | Operações Definidas |
+| --- | --- |
+| **`IUsuarioRepositorio`** | `ObterPorIdAsync`, `ObterPorEmailAsync`, `ObterPorDocumentoAsync`, `AdicionarAsync`. |
+| **`IBiometriaFacialRepositorio`** | `ObterPorUsuarioIdAsync`, `BuscarMaisSimilarNoEventoAsync` (busca vetorial por similaridade com limiar mínimo), `AdicionarAsync`, `Remover`. |
+| **`IEventoAulaRepositorio`** | `ObterPorIdAsync`, `ObterComInscricoesAsync`, `ListarAbertosAsync`, `AdicionarAsync`. |
+| **`IInscricaoRepositorio`** | `ObterPorEventoEUsuarioAsync`, `ContarConfirmadasNoEventoAsync`, `ListarPorUsuarioAsync`, `AdicionarAsync`. |
+| **`IRegistroPresencaRepositorio`** | `ObterPorInscricaoIdAsync`, `AdicionarAsync`. |
+| **`IUnitOfWork`** | `SalvarAlteracoesAsync` para persistência coordenada das operações de domínio. |
 
 ---
 
@@ -117,8 +135,9 @@ dotnet test OlharPresente.slnx
 
 - [x] Estrutura inicial da solução em camadas DDD (`Api`, `Application`, `Domain`, `Infrastructure`, `TestesUnitarios`)
 - [x] Modelagem rica da camada de domínio (`Usuario`, `BiometriaFacial`, `EventoAula`, `Inscricao`, `RegistroPresenca`, enums e `RegraNegocioException`)
-- [ ] Implementação dos casos de uso e interfaces na camada `Application`
-- [ ] Persistência e repositórios na camada `Infrastructure`
+- [x] Definição dos contratos de repositório e `IUnitOfWork` em `OlharPresente.Domain/Interfaces`
+- [ ] Implementação dos casos de uso e DTOs na camada `Application`
+- [ ] Persistência e implementação dos repositórios na camada `Infrastructure`
 - [ ] Endpoints REST e autenticação na camada `Api`
 - [ ] Cobertura de testes unitários para regras de domínio e aplicação
 - [ ] Desenvolvimento e integração do `Vision-service` para extração/validação de vetores faciais
