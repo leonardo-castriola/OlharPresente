@@ -78,7 +78,21 @@ OlharPresente/
 │   └── Security/
 │       ├── ServicoCriptografiaSenha.cs
 │       └── ServicoTokenJwt.cs
-├── OlharPresente.Api/               # API REST (ASP.NET Core + OpenAPI)
+├── OlharPresente.Api/               # API REST, SignalR, autenticação JWT e Swagger
+│   ├── Controllers/
+│   │   ├── AutenticacaoController.cs
+│   │   ├── BiometriaController.cs
+│   │   ├── CheckInController.cs
+│   │   └── EventosController.cs
+│   ├── Extensions/
+│   │   └── ClaimsPrincipalExtensions.cs
+│   ├── Hubs/
+│   │   ├── PresencaHub.cs
+│   │   └── NotificadorPresencaSignalR.cs
+│   ├── Middlewares/
+│   │   └── TratamentoExcecoesMiddleware.cs
+│   ├── Program.cs
+│   └── appsettings.json
 └── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + Coverlet)
 ```
 
@@ -141,9 +155,9 @@ A camada `OlharPresente.Application` orquestra os fluxos do sistema por meio de 
 | Módulo | Caso de Uso | Descrição | Status |
 | --- | --- | --- | --- |
 | **Autenticação** | `RegistrarUsuarioUseCase` | Valida unicidade de e-mail e documento/matrícula, exige senha com no mínimo 6 caracteres, gera hash da senha, persiste o usuário e retorna token JWT. | Implementado |
-| **Autenticação** | `LoginUseCase` | Autenticação de usuário com emissão de token JWT. | Em implementação (estrutura criada) |
+| **Autenticação** | `LoginUseCase` | Valida credenciais (e-mail, senha via BCrypt e status ativo) e emite token JWT. | Implementado |
 | **Biometria** | `CadastrarBiometriaUseCase` | Valida aceite LGPD, extrai o vetor facial via `IServicoVisaoComputacional` (descartando a imagem original) e cadastra ou atualiza o vetor do usuário. | Implementado |
-| **Biometria** | `RevogarBiometriaUseCase` | Revogação e remoção dos dados biométricos do usuário (LGPD). | Em implementação (estrutura criada) |
+| **Biometria** | `RevogarBiometriaUseCase` | Revoga e remove o vetor facial cadastrado do usuário (LGPD). | Implementado |
 | **Check-in** | `RealizarCheckInFacialUseCase` | Valida janela de check-in, extrai o vetor da captura, busca correspondência vetorial (`pgvector`) entre inscritos com similaridade de cosseno mínima de `0.65` (modelo `buffalo_s`), garante idempotência sem duplicação, registra a presença e envia notificação em tempo real. | Implementado |
 | **Check-in** | `RealizarCheckInManualUseCase` | Fallback manual por documento/matrícula com vínculo ao operador responsável, validação de janela/inscrição, idempotência e notificação em tempo real. | Implementado |
 | **Eventos** | `CriarEventoAulaUseCase` | Cria e persiste um novo evento/aula associado ao organizador. | Implementado |
@@ -179,17 +193,17 @@ A camada `OlharPresente.Infrastructure` implementa persistência relacional e ve
 - **`ServicoTokenJwt`**: geração de tokens JWT assinados com **HMAC-SHA256** (expiração de 8 horas e claims `sub`, `email`, `name` e `role`).
 - **`ClienteVisaoComputacionalHttp`**: envia imagens em `multipart/form-data` (campo `imagem`) para `POST /api/v1/vetores/extrair` com `HttpClient` configurado com `AddStandardResilienceHandler()` e timeout de 15 segundos, tratando indisponibilidade/timeout com orientação para check-in manual.
 
-### Configurações Esperadas (`appsettings.json`)
+### Configurações (`appsettings.json`)
 
 ```json
 {
   "ConnectionStrings": {
-    "DefaultConnection": "Host=localhost;Port=5432;Database=olharpresente;Username=postgres;Password=postgres"
+    "DefaultConnection": "Host=localhost;Port=5432;Database=olhar_presente_db;Username=olhar_admin;Password=olhar_senha_segura"
   },
   "Jwt": {
     "ChaveSecreta": "sua-chave-secreta-com-pelo-menos-32-caracteres",
-    "Emissor": "OlharPresente",
-    "Audiencia": "OlharPresente.Clientes"
+    "Emissor": "OlharPresente.Api",
+    "Audiencia": "OlharPresente.Web"
   },
   "ServicosExternos": {
     "VisionServiceUrl": "http://localhost:8000"
@@ -199,10 +213,39 @@ A camada `OlharPresente.Infrastructure` implementa persistência relacional e ve
 
 ---
 
+## Camada de API e Tempo Real
+
+A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer, tratamento centralizado de exceções, Swagger UI e notificações em tempo real via SignalR.
+
+### Endpoints REST
+
+| Grupo | Método e Rota | Acesso | Descrição |
+| --- | --- | --- | --- |
+| **Autenticação** | `POST /api/autenticacao/registrar` | Público | Cadastra novo usuário e retorna token JWT. |
+| **Autenticação** | `POST /api/autenticacao/login` | Público | Autentica usuário existente e retorna token JWT. |
+| **Biometria** | `POST /api/biometria` | Autenticado | Cadastra ou atualiza biometria facial (`multipart/form-data`: `consentimentoLgpdAceito` e `imagem`). |
+| **Biometria** | `DELETE /api/biometria` | Autenticado | Revoga e remove a biometria facial do usuário autenticado (LGPD). |
+| **Eventos** | `GET /api/eventos` | Autenticado | Lista eventos/aulas abertos (`Agendado` e `EmAndamento`). |
+| **Eventos** | `POST /api/eventos` | `Administrador` | Cria um novo evento/aula. |
+| **Eventos** | `PATCH /api/eventos/{eventoId}/iniciar` | `Administrador` | Inicia o evento e libera a janela de check-in. |
+| **Eventos** | `PATCH /api/eventos/{eventoId}/encerrar` | `Administrador` | Encerra o evento. |
+| **Eventos** | `POST /api/eventos/{eventoId}/inscrever` | Autenticado | Inscreve o usuário autenticado no evento. |
+| **Eventos** | `GET /api/eventos/{eventoId}/presencas` | `Administrador` | Consulta inscritos e status de presença do evento. |
+| **Check-in** | `POST /api/eventos/{eventoId}/check-in/facial` | `Administrador` | Registra presença por reconhecimento facial (`multipart/form-data`: `imagem`). |
+| **Check-in** | `POST /api/eventos/{eventoId}/check-in/manual` | `Administrador` | Registra presença por fallback manual via documento/matrícula. |
+
+### SignalR, Segurança e Pipeline HTTP
+
+- **Hub em Tempo Real (`/hubs/presenca`)**: restrito a `Administrador`, aceita token JWT via query string (`?access_token=...`), agrupa conexões por evento (`EntrarNoGrupoEvento` / `SairDoGrupoEvento` no grupo `evento-{eventoAulaId}`) e envia o evento `ReceberNovoCheckIn` via `NotificadorPresencaSignalR`.
+- **Tratamento Global de Erros (`TratamentoExcecoesMiddleware`)**: traduz `RegraNegocioException` em HTTP `422 Unprocessable Entity` e erros inesperados em HTTP `500`, retornando JSON padronizado (`sucesso`, `erro`, `timestamp`).
+- **CORS e Startup**: política `CorsAngular` liberada para `http://localhost:4200` com credenciais, Swagger UI com suporte a autenticação `Bearer` em desenvolvimento e aplicação automática de migrations (`db.Database.MigrateAsync()`) na inicialização.
+
+---
+
 ## Tecnologias Utilizadas
 
 - **.NET 11** (`net11.0`) / **C#** (com `Nullable` e `ImplicitUsings` habilitados)
-- **ASP.NET Core Web API** com `Microsoft.AspNetCore.OpenApi` (`11.0.0`)
+- **ASP.NET Core Web API**, **SignalR**, **JwtBearer** (`11.0.0`), **Swashbuckle.AspNetCore** (`11.0.1`) e **Microsoft.AspNetCore.OpenApi** (`11.0.0`)
 - **Entity Framework Core 11** + **Npgsql** (`11.0.0`) + **Pgvector.EntityFrameworkCore** (`0.3.0`) para PostgreSQL com busca vetorial
 - **BCrypt.Net-Next** (`4.2.0`) e **System.IdentityModel.Tokens.Jwt** (`8.25.0`) para autenticação e segurança
 - **Microsoft.Extensions.Http.Resilience** (`11.0.1`) para resiliência na comunicação HTTP com o serviço de visão computacional
@@ -215,6 +258,7 @@ A camada `OlharPresente.Infrastructure` implementa persistência relacional e ve
 ### Pré-requisitos
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/) instalado
+- Instância **PostgreSQL** com a extensão **`pgvector`** habilitada (para execução da API e migrations)
 
 ### Restaurar e compilar a solução
 
@@ -235,7 +279,7 @@ Por padrão (`launchSettings.json`), a API sobe em:
 - **HTTP**: `http://localhost:5295`
 - **HTTPS**: `https://localhost:7265`
 
-Em ambiente de desenvolvimento (`ASPNETCORE_ENVIRONMENT=Development`), a especificação OpenAPI é exposta automaticamente via `MapOpenApi()`.
+Em ambiente de desenvolvimento (`ASPNETCORE_ENVIRONMENT=Development`), a documentação interativa fica disponível no **Swagger UI** (`/swagger`).
 
 ### Executar os testes unitários
 
@@ -250,8 +294,8 @@ dotnet test OlharPresente.slnx
 - [x] Estrutura inicial da solução em camadas DDD (`Api`, `Application`, `Domain`, `Infrastructure`, `TestesUnitarios`)
 - [x] Modelagem rica da camada de domínio (`Usuario`, `BiometriaFacial`, `EventoAula`, `Inscricao`, `RegistroPresenca`, enums e `RegraNegocioException`)
 - [x] Definição dos contratos de repositório e `IUnitOfWork` em `OlharPresente.Domain/Interfaces`
-- [x] DTOs, interfaces de serviço e casos de uso principais na camada `Application` (restam concluir `LoginUseCase` e `RevogarBiometriaUseCase`)
+- [x] DTOs, interfaces de serviço e todos os 8 casos de uso implementados na camada `Application`
 - [x] Persistência (`EF Core` + `PostgreSQL/pgvector`), repositórios, segurança (`BCrypt`/`JWT`) e cliente HTTP resiliente na camada `Infrastructure` (resta concluir `UsuarioConfiguration` e gerar migrations)
-- [ ] Endpoints REST, SignalR/notificação em tempo real, configuração de DI e autenticação JWT na camada `Api`
+- [x] Endpoints REST, SignalR (`/hubs/presenca`), middleware global de exceções, autenticação JWT e Swagger na camada `Api`
 - [ ] Cobertura de testes unitários para regras de domínio e casos de uso
 - [ ] Desenvolvimento e integração do `Vision-service` (`buffalo_s`) para extração de vetores faciais
