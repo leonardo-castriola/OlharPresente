@@ -10,6 +10,7 @@ public class EventoAulaConfiguration : IEntityTypeConfiguration<EventoAula>
     {
         builder.ToTable("eventos_aulas");
         builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).HasColumnName("id");
 
         builder.Property(e => e.OrganizadorId).HasColumnName("organizador_id").IsRequired();
         builder.Property(e => e.Titulo).HasColumnName("titulo").HasMaxLength(150).IsRequired();

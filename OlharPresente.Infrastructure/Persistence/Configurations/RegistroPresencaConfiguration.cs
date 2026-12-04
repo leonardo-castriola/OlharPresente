@@ -10,6 +10,7 @@ public class RegistroPresencaConfiguration : IEntityTypeConfiguration<RegistroPr
     {
         builder.ToTable("registros_presenca");
         builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).HasColumnName("id");
 
         builder.Property(r => r.InscricaoId).HasColumnName("inscricao_id").IsRequired();
         builder.Property(r => r.DataHoraCheckIn).HasColumnName("data_hora_checkin").IsRequired();
