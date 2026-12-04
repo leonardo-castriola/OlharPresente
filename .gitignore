@@ -361,3 +361,12 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Variáveis de ambiente locais
+.env
+.env.local
+
+# Python (vision-service)
+__pycache__/
+*.py[cod]
+.venv/

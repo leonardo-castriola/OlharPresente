@@ -7,5 +7,19 @@
     <Project Path="OlharPresente.Infrastructure/OlharPresente.Infrastructure.csproj" />
     <Project Path="OlharPresente.TestesUnitarios/OlharPresente.TestesUnitarios.csproj" />
   </Folder>
-  <Folder Name="/Vision-service/" />
+  <Folder Name="/Itens de Solução/">
+    <File Path=".env" />
+    <File Path=".env.example" />
+    <File Path="docker-compose.yml" />
+  </Folder>
+  <Folder Name="/Vision-service/">
+    <File Path="vision-service/Dockerfile" />
+    <File Path="vision-service/requirements.txt" />
+  </Folder>
+  <Folder Name="/Vision-service/app/">
+    <File Path="vision-service/app/__init__.py" />
+    <File Path="vision-service/app/main.py" />
+    <File Path="vision-service/app/motor_facial.py" />
+    <File Path="vision-service/app/schemas.py" />
+  </Folder>
 </Solution>
