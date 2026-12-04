@@ -12,6 +12,7 @@ public class BiometriaFacialConfiguration : IEntityTypeConfiguration<BiometriaFa
     {
         builder.ToTable("biometrias_faciais");
         builder.HasKey(b => b.Id);
+        builder.Property(b => b.Id).HasColumnName("id");
 
         var conversorVetor = new ValueConverter<float[], Vector>(
             array => new Vector(array),
@@ -29,6 +30,9 @@ public class BiometriaFacialConfiguration : IEntityTypeConfiguration<BiometriaFa
         builder.Property(b => b.AtualizadoEm).HasColumnName("atualizado_em").IsRequired();
 
         builder.HasIndex(b => b.UsuarioId).IsUnique();
+        builder.HasIndex(b => b.VetorFacial)
+            .HasMethod("hnsw")
+            .HasOperators("vector_cosine_ops");
 
         builder.HasOne(b => b.Usuario)
             .WithOne(u => u.Biometria)

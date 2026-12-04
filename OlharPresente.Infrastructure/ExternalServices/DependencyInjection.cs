@@ -26,7 +26,7 @@ public static class DependencyInjection
         var dataSource = dataSourceBuilder.Build();
 
         services.AddDbContext<OlharPresenteDbContext>(options =>
-            options.UseNpgsql(dataSource));
+            options.UseNpgsql(dataSource, npgsql => npgsql.UseVector()));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<OlharPresenteDbContext>());
         services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();

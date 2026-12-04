@@ -10,6 +10,7 @@ public class InscricaoConfiguration : IEntityTypeConfiguration<Inscricao>
     {
         builder.ToTable("inscricoes");
         builder.HasKey(i => i.Id);
+        builder.Property(i => i.Id).HasColumnName("id");
 
         builder.Property(i => i.EventoAulaId).HasColumnName("evento_aula_id").IsRequired();
         builder.Property(i => i.UsuarioId).HasColumnName("usuario_id").IsRequired();
