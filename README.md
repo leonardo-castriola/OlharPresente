@@ -32,7 +32,30 @@ OlharPresente/
 │   │   └── IUnitOfWork.cs
 │   └── Exceptions/
 │       └── RegraNegocioException.cs
-├── OlharPresente.Application/       # Casos de uso, serviços de aplicação e DTOs
+├── OlharPresente.Application/       # Casos de uso, DTOs e contratos de serviços externos
+│   ├── DTOs/
+│   │   ├── AutenticacaoDtos.cs
+│   │   ├── BiometriaDtos.cs
+│   │   ├── CheckInDtos.cs
+│   │   └── EventoAulaDtos.cs
+│   ├── Interfaces/
+│   │   ├── INotificadorPresencaTempoReal.cs
+│   │   ├── IServicoCriptografiaSenha.cs
+│   │   ├── IServicoTokenJwt.cs
+│   │   └── IServicoVisaoComputacional.cs
+│   └── UseCases/
+│       ├── Autenticacao/
+│       │   ├── RegistrarUsuarioUseCase.cs
+│       │   └── LoginUseCase.cs
+│       ├── Biometria/
+│       │   ├── CadastrarBiometriaUseCase.cs
+│       │   └── RevogarBiometriaUseCase.cs
+│       ├── CheckIn/
+│       │   ├── RealizarCheckInFacialUseCase.cs
+│       │   └── RealizarCheckInManualUseCase.cs
+│       └── Eventos/
+│           ├── CriarEventoAulaUseCase.cs
+│           └── InscreverParticipanteUseCase.cs
 ├── OlharPresente.Infrastructure/    # Persistência de dados e integrações externas
 ├── OlharPresente.Api/               # API REST (ASP.NET Core + OpenAPI)
 └── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + Coverlet)
@@ -88,6 +111,32 @@ A camada `OlharPresente.Domain` concentra as invariantes e regras de negócio do
 
 ---
 
+## Camada de Aplicação
+
+A camada `OlharPresente.Application` orquestra os fluxos do sistema por meio de **Use Cases**, **DTOs** (`record`) e **interfaces de serviços de aplicação**.
+
+### Casos de Uso (`UseCases/`)
+
+| Módulo | Caso de Uso | Descrição | Status |
+| --- | --- | --- | --- |
+| **Autenticação** | `RegistrarUsuarioUseCase` | Valida unicidade de e-mail e documento/matrícula, exige senha com no mínimo 6 caracteres, gera hash da senha, persiste o usuário e retorna token JWT. | Implementado |
+| **Autenticação** | `LoginUseCase` | Autenticação de usuário com emissão de token JWT. | Em implementação (estrutura criada) |
+| **Biometria** | `CadastrarBiometriaUseCase` | Valida aceite LGPD, extrai o vetor facial via `IServicoVisaoComputacional` (descartando a imagem original) e cadastra ou atualiza o vetor do usuário. | Implementado |
+| **Biometria** | `RevogarBiometriaUseCase` | Revogação e remoção dos dados biométricos do usuário (LGPD). | Em implementação (estrutura criada) |
+| **Check-in** | `RealizarCheckInFacialUseCase` | Valida janela de check-in, extrai o vetor da captura, busca correspondência vetorial (`pgvector`) entre inscritos com similaridade de cosseno mínima de `0.65` (modelo `buffalo_s`), garante idempotência sem duplicação, registra a presença e envia notificação em tempo real. | Implementado |
+| **Check-in** | `RealizarCheckInManualUseCase` | Fallback manual por documento/matrícula com vínculo ao operador responsável, validação de janela/inscrição, idempotência e notificação em tempo real. | Implementado |
+| **Eventos** | `CriarEventoAulaUseCase` | Cria e persiste um novo evento/aula associado ao organizador. | Implementado |
+| **Eventos** | `InscreverParticipanteUseCase` | Inscreve um participante validando status do evento, duplicidade de inscrição confirmada e `CapacidadeMaxima`. | Implementado |
+
+### Contratos de Serviços Externos (`Interfaces/`)
+
+- **`IServicoVisaoComputacional`**: extração do vetor facial de 512 dimensões e confiança de detecção a partir do stream da imagem (`ResultadoExtracaoVetor`).
+- **`INotificadorPresencaTempoReal`**: publicação em tempo real de novos check-ins (`NotificacaoCheckInDto`).
+- **`IServicoCriptografiaSenha`**: geração e verificação de hash de senhas.
+- **`IServicoTokenJwt`**: geração de token JWT para usuários autenticados.
+
+---
+
 ## Tecnologias Utilizadas
 
 - **.NET 11** (`net11.0`) / **C#** (com `Nullable` e `ImplicitUsings` habilitados)
@@ -136,8 +185,8 @@ dotnet test OlharPresente.slnx
 - [x] Estrutura inicial da solução em camadas DDD (`Api`, `Application`, `Domain`, `Infrastructure`, `TestesUnitarios`)
 - [x] Modelagem rica da camada de domínio (`Usuario`, `BiometriaFacial`, `EventoAula`, `Inscricao`, `RegistroPresenca`, enums e `RegraNegocioException`)
 - [x] Definição dos contratos de repositório e `IUnitOfWork` em `OlharPresente.Domain/Interfaces`
-- [ ] Implementação dos casos de uso e DTOs na camada `Application`
-- [ ] Persistência e implementação dos repositórios na camada `Infrastructure`
-- [ ] Endpoints REST e autenticação na camada `Api`
-- [ ] Cobertura de testes unitários para regras de domínio e aplicação
-- [ ] Desenvolvimento e integração do `Vision-service` para extração/validação de vetores faciais
+- [x] DTOs, interfaces de serviço e casos de uso principais na camada `Application` (restam concluir `LoginUseCase` e `RevogarBiometriaUseCase`)
+- [ ] Persistência (`pgvector`) e implementação dos repositórios na camada `Infrastructure`
+- [ ] Endpoints REST, SignalR/notificação em tempo real e autenticação JWT na camada `Api`
+- [ ] Cobertura de testes unitários para regras de domínio e casos de uso
+- [ ] Desenvolvimento e integração do `Vision-service` (`buffalo_s`) para extração de vetores faciais
