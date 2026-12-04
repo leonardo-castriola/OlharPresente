@@ -1,0 +1,43 @@
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, File, UploadFile, HTTPException
+from app.motor_facial import MotorFacial
+from app.schemas import ExtracaoVetorResponse
+
+motor: MotorFacial | None = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global motor
+    # Carrega o modelo na memória apenas uma vez durante a inicialização do container
+    motor = MotorFacial()
+    yield
+    motor = None
+
+
+app = FastAPI(
+    title="OlharPresente - Microserviço de Visão Computacional",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "saudavel", "servico": "vision-service"}
+
+
+@app.post("/api/v1/vetores/extrair", response_model=ExtracaoVetorResponse)
+async def extrair_vetor(imagem: UploadFile = File(...)):
+    if not imagem.content_type or not imagem.content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=400,
+            detail="O arquivo enviado deve ser uma imagem (JPEG ou PNG)."
+        )
+
+    conteudo = await imagem.read()
+    if len(conteudo) == 0:
+        raise HTTPException(status_code=400, detail="O arquivo enviado está vazio.")
+
+    assert motor is not None
+    return motor.processar_imagem(conteudo)
