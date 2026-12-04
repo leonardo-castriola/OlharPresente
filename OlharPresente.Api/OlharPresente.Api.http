@@ -1,0 +1,11 @@
+@OlharPresente.Api_HostAddress = http://localhost:5295
+
+GET {{OlharPresente.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{OlharPresente.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
