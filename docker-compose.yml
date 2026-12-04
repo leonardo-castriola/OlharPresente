@@ -1,0 +1,89 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: olhar-presente-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-olhar_presente_db}
+      POSTGRES_USER: ${POSTGRES_USER:-olhar_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-olhar_senha_segura}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-olhar_admin} -d ${POSTGRES_DB:-olhar_presente_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - olhar-presente-net
+
+  vision-service:
+    build:
+      context: ./vision-service
+      dockerfile: Dockerfile
+    container_name: olhar-presente-vision
+    restart: unless-stopped
+    ports:
+      - "${VISION_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - olhar-presente-net
+
+  api:
+    build:
+      context: .
+      dockerfile: OlharPresente.Api/Dockerfile
+    container_name: olhar-presente-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      vision-service:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-olhar_presente_db};Username=${POSTGRES_USER:-olhar_admin};Password=${POSTGRES_PASSWORD:-olhar_senha_segura}
+      Jwt__ChaveSecreta: ${JWT_CHAVE_SECRETA:-ChaveSuperSecretaDoProjetoOlharPresente2026ComMaisDe32Caracteres!}
+      Jwt__Emissor: ${JWT_EMISSOR:-OlharPresente.Api}
+      Jwt__Audiencia: ${JWT_AUDIENCIA:-OlharPresente.Web}
+      ServicosExternos__VisionServiceUrl: ${VISION_SERVICE_URL:-http://vision-service:8000}
+    ports:
+      - "${API_PORT:-5295}:8080"
+    networks:
+      - olhar-presente-net
+
+  # Opcional — ative com: docker compose --profile tools up -d
+  pgadmin:
+    profiles: ["tools"]
+    image: dpage/pgadmin4:latest
+    container_name: olhar-presente-pgadmin
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@olharpresente.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - olhar-presente-net
+
+volumes:
+  postgres_data:
+  pgadmin_data:
+
+networks:
+  olhar-presente-net:
+    driver: bridge
