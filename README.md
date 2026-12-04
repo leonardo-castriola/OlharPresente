@@ -1,1 +1,124 @@
 # OlharPresente
+
+Sistema de controle de presença em eventos e aulas por meio de **reconhecimento facial** (com suporte a **fallback manual** e conformidade com consentimento **LGPD**), estruturado em **.NET** seguindo princípios de **Domain-Driven Design (DDD)** e **Arquitetura em Camadas**.
+
+---
+
+## Visão Geral da Arquitetura
+
+A solução (`OlharPresente.slnx`) está organizada para separar responsabilidades de domínio, aplicação, infraestrutura, exposição HTTP e testes, além de prever a integração futura com um serviço dedicado de visão computacional (`Vision-service`).
+
+```text
+OlharPresente/
+├── OlharPresente.slnx
+├── OlharPresente.Domain/            # Entidades, enums, exceções e regras de negócio
+│   ├── Entities/
+│   │   ├── Usuario.cs
+│   │   ├── BiometriaFacial.cs
+│   │   ├── EventoAula.cs
+│   │   ├── Inscricao.cs
+│   │   └── RegistroPresenca.cs
+│   ├── Enums/
+│   │   ├── EnumPerfilUsuario.cs
+│   │   ├── EnumStatusEvento.cs
+│   │   ├── EnumStatusInscricao.cs
+│   │   └── EnumMetodoCheckIn.cs
+│   └── Exceptions/
+│       └── RegraNegocioException.cs
+├── OlharPresente.Application/       # Casos de uso, serviços de aplicação e DTOs
+├── OlharPresente.Infrastructure/    # Persistência de dados e integrações externas
+├── OlharPresente.Api/               # API REST (ASP.NET Core + OpenAPI)
+└── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + Coverlet)
+```
+
+### Dependências entre Projetos
+
+```mermaid
+flowchart TD
+    Api["OlharPresente.Api"] --> App["OlharPresente.Application"]
+    Api --> Infra["OlharPresente.Infrastructure"]
+    Infra --> App
+    App --> Domain["OlharPresente.Domain"]
+    Tests["OlharPresente.TestesUnitarios"] --> App
+    Tests --> Domain
+```
+
+> Na solução `OlharPresente.slnx`, há também a pasta de solução `/Vision-service/`, reservada para o serviço de visão computacional responsável pela extração e comparação dos embeddings faciais de 512 dimensões.
+
+---
+
+## Modelo de Domínio
+
+A camada `OlharPresente.Domain` concentra as invariantes e regras de negócio do sistema, protegidas pela exceção de domínio `RegraNegocioException`.
+
+### Entidades e Regras de Negócio
+
+| Entidade | Responsabilidade | Principais Invariantes / Regras |
+| --- | --- | --- |
+| **`Usuario`** | Representa administradores e participantes do sistema. | Exige nome completo, e-mail (normalizado em minúsculas) e documento/matrícula; nasce ativo e com data de criação em UTC; pode possuir uma `BiometriaFacial`. |
+| **`BiometriaFacial`** | Armazena o embedding facial de um usuário para check-in biométrico. | Exige aceite explícito do termo de consentimento **LGPD** (`ConsentimentoLgpdAceito`) e vetor facial (`float[]`) com **exatamente 512 dimensões**, tanto no cadastro quanto em `AtualizarVetor`. |
+| **`EventoAula`** | Representa uma aula ou evento com controle de capacidade e janela de check-in. | Exige título, término posterior ao início e capacidade máxima > 0; datas armazenadas em UTC; controla ciclo de vida (`IniciarEvento`, `EncerrarEvento`) e valida a janela de check-in (`ValidarJanelaCheckIn`) apenas quando o status é `EmAndamento`, respeitando `ToleranciaMinutosAntes` e `ToleranciaMinutosDepois`. |
+| **`Inscricao`** | Vincula um `Usuario` a um `EventoAula`. | Criada com status `Confirmada`; `Cancelar()` bloqueia o cancelamento se já houver um `RegistroPresenca` associado. |
+| **`RegistroPresenca`** | Registra a presença efetiva vinculada a uma `Inscricao`. | Criado exclusivamente via *factory methods*: `CriarPorReconhecimentoFacial` (exige `NivelConfianca` entre `0` e `1`) ou `CriarPorFallbackManual` (exige `OperadorFallbackId` válido). |
+
+### Enums
+
+- **`EnumPerfilUsuario`**: `Administrador` (1), `Participante` (2)
+- **`EnumStatusEvento`**: `Agendado` (1), `EmAndamento` (2), `Encerrado` (3), `Cancelado` (4)
+- **`EnumStatusInscricao`**: `Confirmada` (1), `Cancelada` (2)
+- **`EnumMetodoCheckIn`**: `ReconhecimentoFacial` (1), `ManualFallback` (2)
+
+---
+
+## Tecnologias Utilizadas
+
+- **.NET 11** (`net11.0`) / **C#** (com `Nullable` e `ImplicitUsings` habilitados)
+- **ASP.NET Core Web API** com `Microsoft.AspNetCore.OpenApi` (`11.0.0`)
+- **xUnit** (`2.9.3`) e **Coverlet** (`6.0.4`) para testes unitários e cobertura
+
+---
+
+## Como Executar Localmente
+
+### Pré-requisitos
+
+- [.NET 11 SDK](https://dotnet.microsoft.com/) instalado
+
+### Restaurar e compilar a solução
+
+```bash
+git clone https://github.com/leonardo-castriola/OlharPresente.git
+cd OlharPresente
+dotnet restore OlharPresente.slnx
+dotnet build OlharPresente.slnx
+```
+
+### Executar a API
+
+```bash
+dotnet run --project OlharPresente.Api
+```
+
+Por padrão (`launchSettings.json`), a API sobe em:
+- **HTTP**: `http://localhost:5295`
+- **HTTPS**: `https://localhost:7265`
+
+Em ambiente de desenvolvimento (`ASPNETCORE_ENVIRONMENT=Development`), a especificação OpenAPI é exposta automaticamente via `MapOpenApi()`.
+
+### Executar os testes unitários
+
+```bash
+dotnet test OlharPresente.slnx
+```
+
+---
+
+## Status do Projeto
+
+- [x] Estrutura inicial da solução em camadas DDD (`Api`, `Application`, `Domain`, `Infrastructure`, `TestesUnitarios`)
+- [x] Modelagem rica da camada de domínio (`Usuario`, `BiometriaFacial`, `EventoAula`, `Inscricao`, `RegistroPresenca`, enums e `RegraNegocioException`)
+- [ ] Implementação dos casos de uso e interfaces na camada `Application`
+- [ ] Persistência e repositórios na camada `Infrastructure`
+- [ ] Endpoints REST e autenticação na camada `Api`
+- [ ] Cobertura de testes unitários para regras de domínio e aplicação
+- [ ] Desenvolvimento e integração do `Vision-service` para extração/validação de vetores faciais
