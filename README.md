@@ -56,7 +56,28 @@ OlharPresente/
 │       └── Eventos/
 │           ├── CriarEventoAulaUseCase.cs
 │           └── InscreverParticipanteUseCase.cs
-├── OlharPresente.Infrastructure/    # Persistência de dados e integrações externas
+├── OlharPresente.Infrastructure/    # Persistência (PostgreSQL/pgvector), segurança e HTTP
+│   ├── ExternalServices/
+│   │   ├── ClienteVisaoComputacionalHttp.cs
+│   │   └── DependencyInjection.cs
+│   ├── Persistence/
+│   │   ├── Configurations/
+│   │   │   ├── BiometriaFacialConfiguration.cs
+│   │   │   ├── EventoAulaConfiguration.cs
+│   │   │   ├── InscricaoConfiguration.cs
+│   │   │   ├── RegistroPresencaConfiguration.cs
+│   │   │   └── UsuarioConfiguration.cs
+│   │   ├── Context/
+│   │   │   └── OlharPresenteDbContext.cs
+│   │   └── Repositories/
+│   │       ├── BiometriaFacialRepositorio.cs
+│   │       ├── EventoAulaRepositorio.cs
+│   │       ├── InscricaoRepositorio.cs
+│   │       ├── RegistroPresencaRepositorio.cs
+│   │       └── UsuarioRepositorio.cs
+│   └── Security/
+│       ├── ServicoCriptografiaSenha.cs
+│       └── ServicoTokenJwt.cs
 ├── OlharPresente.Api/               # API REST (ASP.NET Core + OpenAPI)
 └── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + Coverlet)
 ```
@@ -137,10 +158,54 @@ A camada `OlharPresente.Application` orquestra os fluxos do sistema por meio de 
 
 ---
 
+## Camada de Infraestrutura
+
+A camada `OlharPresente.Infrastructure` implementa persistência relacional e vetorial, segurança e comunicação resiliente com o serviço externo de visão computacional, expostos via `AdicionarInfraestrutura(IConfiguration)` em `DependencyInjection.cs`.
+
+### Persistência (PostgreSQL + EF Core + pgvector)
+
+- **`OlharPresenteDbContext`**: implementa `DbContext` e `IUnitOfWork`, habilita a extensão PostgreSQL `vector` (`HasPostgresExtension("vector")`) e registra as configurações Fluent API do assembly.
+- **Mapeamentos (`Persistence/Configurations/`)**:
+  - `biometrias_faciais`: coluna `vetor_facial` mapeada como `vector(512)` via `ValueConverter<float[], Vector>` com índice único em `usuario_id`.
+  - `eventos_aulas`: índice composto em `(status, data_hora_inicio)`.
+  - `inscricoes`: índice único em `(evento_aula_id, usuario_id)`.
+  - `registros_presenca`: índice único em `inscricao_id` garantindo idempotência no nível do banco e `nivel_confianca` com precisão `(5, 4)`.
+  - `UsuarioConfiguration`: estrutura criada (pendente de implementação do mapeamento snake_case da tabela `usuarios`).
+- **Busca Vetorial (`BiometriaFacialRepositorio`)**: executa consulta SQL direta utilizando o operador de distância de cosseno `<=>` do `pgvector`, filtrando apenas participantes com inscrição confirmada no evento e usuários ativos, retornando a correspondência de maior similaridade acima do limiar mínimo.
+
+### Segurança e Integração Externa
+
+- **`ServicoCriptografiaSenha`**: hash e verificação de senhas com **BCrypt** (`BCrypt.Net-Next`).
+- **`ServicoTokenJwt`**: geração de tokens JWT assinados com **HMAC-SHA256** (expiração de 8 horas e claims `sub`, `email`, `name` e `role`).
+- **`ClienteVisaoComputacionalHttp`**: envia imagens em `multipart/form-data` (campo `imagem`) para `POST /api/v1/vetores/extrair` com `HttpClient` configurado com `AddStandardResilienceHandler()` e timeout de 15 segundos, tratando indisponibilidade/timeout com orientação para check-in manual.
+
+### Configurações Esperadas (`appsettings.json`)
+
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Host=localhost;Port=5432;Database=olharpresente;Username=postgres;Password=postgres"
+  },
+  "Jwt": {
+    "ChaveSecreta": "sua-chave-secreta-com-pelo-menos-32-caracteres",
+    "Emissor": "OlharPresente",
+    "Audiencia": "OlharPresente.Clientes"
+  },
+  "ServicosExternos": {
+    "VisionServiceUrl": "http://localhost:8000"
+  }
+}
+```
+
+---
+
 ## Tecnologias Utilizadas
 
 - **.NET 11** (`net11.0`) / **C#** (com `Nullable` e `ImplicitUsings` habilitados)
 - **ASP.NET Core Web API** com `Microsoft.AspNetCore.OpenApi` (`11.0.0`)
+- **Entity Framework Core 11** + **Npgsql** (`11.0.0`) + **Pgvector.EntityFrameworkCore** (`0.3.0`) para PostgreSQL com busca vetorial
+- **BCrypt.Net-Next** (`4.2.0`) e **System.IdentityModel.Tokens.Jwt** (`8.25.0`) para autenticação e segurança
+- **Microsoft.Extensions.Http.Resilience** (`11.0.1`) para resiliência na comunicação HTTP com o serviço de visão computacional
 - **xUnit** (`2.9.3`) e **Coverlet** (`6.0.4`) para testes unitários e cobertura
 
 ---
@@ -186,7 +251,7 @@ dotnet test OlharPresente.slnx
 - [x] Modelagem rica da camada de domínio (`Usuario`, `BiometriaFacial`, `EventoAula`, `Inscricao`, `RegistroPresenca`, enums e `RegraNegocioException`)
 - [x] Definição dos contratos de repositório e `IUnitOfWork` em `OlharPresente.Domain/Interfaces`
 - [x] DTOs, interfaces de serviço e casos de uso principais na camada `Application` (restam concluir `LoginUseCase` e `RevogarBiometriaUseCase`)
-- [ ] Persistência (`pgvector`) e implementação dos repositórios na camada `Infrastructure`
-- [ ] Endpoints REST, SignalR/notificação em tempo real e autenticação JWT na camada `Api`
+- [x] Persistência (`EF Core` + `PostgreSQL/pgvector`), repositórios, segurança (`BCrypt`/`JWT`) e cliente HTTP resiliente na camada `Infrastructure` (resta concluir `UsuarioConfiguration` e gerar migrations)
+- [ ] Endpoints REST, SignalR/notificação em tempo real, configuração de DI e autenticação JWT na camada `Api`
 - [ ] Cobertura de testes unitários para regras de domínio e casos de uso
 - [ ] Desenvolvimento e integração do `Vision-service` (`buffalo_s`) para extração de vetores faciais
