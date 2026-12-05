@@ -259,19 +259,20 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
     </div>
   `,
   styles: [`
-    .admin-container { max-width: 1280px; margin: 0 auto; padding: 1.5rem; font-family: system-ui, sans-serif; color: #1e293b; }
+    .admin-container { max-width: 1280px; margin: 0 auto; padding: 1.5rem; font-family: system-ui, sans-serif; color: #1e293b; box-sizing: border-box; }
+    .admin-container *, .admin-container *::before, .admin-container *::after { box-sizing: border-box; }
     .topo { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid #e2e8f0; margin-bottom: 1.5rem; }
     .topo h2 { margin: 0 0 0.25rem; color: #0f172a; }
-    .grade-admin { display: grid; grid-template-columns: 380px 1fr; gap: 1.5rem; align-items: start; }
+    .grade-admin { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
     @media (max-width: 980px) { .grade-admin { grid-template-columns: 1fr; } }
-    .coluna-eventos, .coluna-operacao { display: flex; flex-direction: column; gap: 1.5rem; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .coluna-eventos, .coluna-operacao { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); min-width: 0; overflow: hidden; }
     .card h3 { margin-top: 0; font-size: 1.1rem; color: #0f172a; }
     .formulario { display: flex; flex-direction: column; gap: 0.75rem; }
-    label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 600; color: #475569; }
-    input { padding: 0.55rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.875rem; }
-    .linha-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-    .linha-tripla { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; }
+    label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 600; color: #475569; min-width: 0; }
+    input { width: 100%; min-width: 0; padding: 0.55rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.875rem; }
+    .linha-dupla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+    .linha-tripla { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
     .btn-primario { background: #2563eb; color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
     .btn-primario:disabled { background: #94a3b8; cursor: not-allowed; }
     .btn-secundario { background: #334155; color: #fff; border: none; padding: 0.55rem 0.9rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
