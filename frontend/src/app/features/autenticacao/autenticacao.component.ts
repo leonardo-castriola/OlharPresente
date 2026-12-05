@@ -45,7 +45,32 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
 
             <label>
               Senha
-              <input type="password" formControlName="senha" placeholder="••••••" />
+              <div class="campo-senha">
+                <input
+                  [type]="mostrarSenha() ? 'text' : 'password'"
+                  formControlName="senha"
+                  placeholder="••••••" />
+                <button
+                  type="button"
+                  class="btn-toggle-senha"
+                  (click)="alternarVisibilidadeSenha()"
+                  [attr.aria-label]="mostrarSenha() ? 'Ocultar senha' : 'Revelar senha'"
+                  [attr.aria-pressed]="mostrarSenha()"
+                  [title]="mostrarSenha() ? 'Ocultar senha' : 'Revelar senha'">
+                  @if (mostrarSenha()) {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                      <line x1="1" y1="1" x2="23" y2="23"/>
+                    </svg>
+                  } @else {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  }
+                </button>
+              </div>
             </label>
 
             <button type="submit" class="btn-primario" [disabled]="carregando() || formLogin.invalid">
@@ -79,7 +104,32 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
 
             <label>
               Senha (mínimo 6 caracteres)
-              <input type="password" formControlName="senha" placeholder="••••••" />
+              <div class="campo-senha">
+                <input
+                  [type]="mostrarSenha() ? 'text' : 'password'"
+                  formControlName="senha"
+                  placeholder="••••••" />
+                <button
+                  type="button"
+                  class="btn-toggle-senha"
+                  (click)="alternarVisibilidadeSenha()"
+                  [attr.aria-label]="mostrarSenha() ? 'Ocultar senha' : 'Revelar senha'"
+                  [attr.aria-pressed]="mostrarSenha()"
+                  [title]="mostrarSenha() ? 'Ocultar senha' : 'Revelar senha'">
+                  @if (mostrarSenha()) {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                      <line x1="1" y1="1" x2="23" y2="23"/>
+                    </svg>
+                  } @else {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  }
+                </button>
+              </div>
             </label>
 
             <button type="submit" class="btn-primario" [disabled]="carregando() || formRegistro.invalid">
@@ -142,6 +192,35 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
       border-radius: 6px;
       font-size: 0.95rem;
     }
+    .campo-senha {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .campo-senha input {
+      width: 100%;
+      box-sizing: border-box;
+      padding-right: 2.75rem;
+    }
+    .btn-toggle-senha {
+      position: absolute;
+      right: 0.4rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2rem;
+      height: 2rem;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: #64748b;
+      cursor: pointer;
+      transition: color 0.15s, background-color 0.15s;
+    }
+    .btn-toggle-senha:hover {
+      color: #0f172a;
+      background: #f1f5f9;
+    }
     .btn-primario {
       margin-top: 0.5rem;
       padding: 0.75rem;
@@ -173,6 +252,7 @@ export class AutenticacaoComponent {
   readonly modoRegistro = signal(false);
   readonly carregando = signal(false);
   readonly mensagemErro = signal<string | null>(null);
+  readonly mostrarSenha = signal(false);
 
   readonly formLogin = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -190,6 +270,11 @@ export class AutenticacaoComponent {
   alternarModo(registro: boolean): void {
     this.modoRegistro.set(registro);
     this.mensagemErro.set(null);
+    this.mostrarSenha.set(false);
+  }
+
+  alternarVisibilidadeSenha(): void {
+    this.mostrarSenha.update((atual) => !atual);
   }
 
   enviarLogin(): void {
