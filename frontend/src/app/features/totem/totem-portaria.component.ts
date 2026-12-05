@@ -33,22 +33,22 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
       [class.tema-escuro]="ehFundoEscuro()">
       <div class="totem-pagina">
       @if (carregando()) {
-        <div class="card estado-central">
+        <div class="totem-card estado-central" role="status">
           <p>Carregando terminal de portaria...</p>
         </div>
       } @else if (prazoExpirado()) {
-        <div class="card estado-central card-expirado">
+        <div class="totem-card estado-central card-expirado" role="alert">
           <h2>Tempo Limite de Validação Encerrado</h2>
           <p>
             O prazo configurado para validação de presença deste evento expirou.
             Esta janela será fechada automaticamente.
           </p>
-          <button type="button" class="btn-secundario" (click)="fecharJanela()">
+          <button type="button" class="btn-secundario btn-touch-md" (click)="fecharJanela()">
             Fechar Janela Agora
           </button>
         </div>
       } @else if (evento(); as ev) {
-        <div class="layout-totem">
+        <div class="layout-totem" [class.modo-autoatendimento]="ehAutoatendimento()">
           <!-- COLUNA ESQUERDA: IMAGEM / BANNER DO EVENTO (SOMENTE VISUALIZAÇÃO) -->
           <aside class="coluna-imagem">
             <div
@@ -75,11 +75,13 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
             </div>
           </aside>
 
-          <!-- COLUNA DIREITA: CABEÇALHO, TOTEM E LISTA DE PRESENÇA -->
+          <!-- COLUNA DIREITA: CABEÇALHO, CÂMERA/CHECK-IN E (NO MODO ATENDENTE) LISTA DE PRESENÇA -->
           <main class="coluna-operacao">
             <header class="totem-topo">
               <div>
-                <span class="marca">OlharPresente • Modo Totem</span>
+                <span class="marca">
+                  OlharPresente • {{ ehAutoatendimento() ? 'Autoatendimento' : 'Modo Totem' }}
+                </span>
                 <h1>{{ ev.titulo }}</h1>
                 <p class="meta">
                   {{ ev.local }} • {{ ev.dataHoraInicio | date: 'dd/MM/yyyy HH:mm' }} até {{ ev.dataHoraFim | date: 'HH:mm' }}
@@ -102,37 +104,64 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
             </header>
 
             @if (mensagemErro()) {
-              <div class="banner-erro">{{ mensagemErro() }}</div>
+              <div class="totem-feedback erro" role="alert" aria-live="assertive">
+                <svg class="icone-feedback" xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+                <div class="conteudo-feedback">
+                  <strong>Não foi possível confirmar</strong>
+                  <p>{{ mensagemErro() }}</p>
+                </div>
+                <button type="button" class="btn-limpar-feedback" (click)="limparFeedback()">Limpar</button>
+              </div>
             }
 
             @if (ev.status !== EnumStatusEvento.EmAndamento) {
-              <div class="card aviso-portaria">
+              <div class="totem-card aviso-totem" role="status">
                 A portaria deste evento não está aberta no momento (status atual: <strong>{{ obterNomeStatus(ev.status) }}</strong>).
               </div>
             } @else {
-              <section class="card">
-                <div class="grade-totem">
+              <section class="totem-card">
+                <div class="grade-totem" [class.coluna-unica]="ehAutoatendimento()">
                   <!-- CÂMERA DO TOTEM -->
                   <div class="box-camera">
-                    <video #videoTotem autoplay playsinline [hidden]="!cameraTotemAtiva()"></video>
-                    <canvas #canvasTotem hidden></canvas>
+                    <div class="palco-camera">
+                      <video #videoTotem autoplay playsinline [hidden]="!cameraTotemAtiva()"></video>
+                      <canvas #canvasTotem hidden></canvas>
 
-                    @if (!cameraTotemAtiva()) {
-                      <div class="placeholder-totem">
-                        <button type="button" class="btn-primario" (click)="ligarCameraTotem()">
-                          Ligar Câmera do Totem
-                        </button>
-                      </div>
-                    } @else {
+                      @if (cameraTotemAtiva()) {
+                        <div class="guia-rosto" aria-hidden="true">
+                          <div class="oval-rosto"></div>
+                        </div>
+                        <div class="dica-camera">
+                          {{ validandoRosto() ? 'Identificando rosto...' : 'Posicione o rosto na moldura em local iluminado' }}
+                        </div>
+                      } @else {
+                        <div class="placeholder-totem">
+                          <p class="texto-placeholder">Toque abaixo para iniciar a câmera de reconhecimento facial</p>
+                          <button type="button" class="btn-primario btn-touch-lg" (click)="ligarCameraTotem()">
+                            Ligar Câmera do Totem
+                          </button>
+                        </div>
+                      }
+                    </div>
+
+                    @if (cameraTotemAtiva()) {
                       <div class="controles-totem">
                         <button
                           type="button"
-                          class="btn-capturar"
-                          [disabled]="validandoRosto()"
+                          class="btn-capturar btn-touch-lg"
+                          [disabled]="validandoRosto() || emCooldown()"
                           (click)="capturarEValidarRosto()">
-                          {{ validandoRosto() ? 'Identificando...' : 'Validar Rosto Agora' }}
+                          @if (validandoRosto()) {
+                            Identificando...
+                          } @else if (emCooldown()) {
+                            Aguarde um instante...
+                          } @else {
+                            Validar Presença Agora
+                          }
                         </button>
-                        <button type="button" class="btn-secundario" (click)="desligarCameraTotem()">
+                        <button type="button" class="btn-secundario btn-touch-md" (click)="desligarCameraTotem()">
                           Desligar
                         </button>
                       </div>
@@ -142,79 +171,125 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                   <!-- FEEDBACK DO CHECK-IN E FALLBACK MANUAL -->
                   <div class="box-fallback">
                     @if (ultimoResultadoCheckIn(); as resultado) {
-                      <div [class]="resultado.jaEstavaRegistrado ? 'card-aviso' : 'card-confirmado'">
-                        <strong>{{ resultado.mensagem }}</strong>
-                        @if (resultado.nivelConfianca) {
-                          <p>Similaridade: {{ (resultado.nivelConfianca * 100).toFixed(1) }}%</p>
-                        }
+                      <div
+                        class="totem-feedback"
+                        [class.sucesso]="!resultado.jaEstavaRegistrado"
+                        [class.aviso]="resultado.jaEstavaRegistrado"
+                        role="status"
+                        aria-live="polite">
+                        <svg class="icone-feedback" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          @if (resultado.jaEstavaRegistrado) {
+                            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                          } @else {
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+                          }
+                        </svg>
+                        <div class="conteudo-feedback">
+                          <strong>{{ resultado.mensagem }}</strong>
+                          @if (resultado.nivelConfianca) {
+                            <p>Similaridade: {{ (resultado.nivelConfianca * 100).toFixed(1) }}%</p>
+                          }
+                          <span class="nota-rearme">Pronto para o próximo participante em instantes.</span>
+                        </div>
+                        <button type="button" class="btn-limpar-feedback" (click)="limparFeedback()">OK</button>
+                      </div>
+                    } @else if (!mensagemErro()) {
+                      <div class="estado-espera" role="status">
+                        <strong>Pronto para check-in</strong>
+                        <p>
+                          {{ ehAutoatendimento()
+                            ? 'Olhe para a câmera e toque em Validar Presença Agora.'
+                            : 'Posicione o participante na câmera ou use o fallback por documento abaixo.' }}
+                        </p>
                       </div>
                     }
 
-                    <div class="fallback-form">
-                      <h4>Check-in Manual (Fallback)</h4>
-                      <p class="meta">Use caso a câmera falhe ou o participante não possua biometria cadastrada.</p>
-                      <div class="linha-fallback">
-                        <input
-                          type="text"
-                          [(ngModel)]="documentoFallback"
-                          (keyup.enter)="executarFallbackManual()"
-                          placeholder="CPF ou Matrícula" />
-                        <button
-                          type="button"
-                          class="btn-secundario"
-                          [disabled]="!documentoFallback.trim()"
-                          (click)="executarFallbackManual()">
-                          Confirmar
-                        </button>
+                    @if (ehAutoatendimento() && !mostrarFallbackManual()) {
+                      <button
+                        type="button"
+                        class="btn-fallback-toggle"
+                        (click)="mostrarFallbackManual.set(true)">
+                        Problemas com a câmera ou sem biometria? Usar documento
+                      </button>
+                    } @else {
+                      <div class="fallback-form">
+                        <div class="fallback-topo">
+                          <h4>Check-in Manual (Fallback)</h4>
+                          @if (ehAutoatendimento()) {
+                            <button type="button" class="btn-link" (click)="mostrarFallbackManual.set(false)">
+                              Ocultar
+                            </button>
+                          }
+                        </div>
+                        <p class="meta-card">Use caso a câmera falhe ou o participante não possua biometria cadastrada.</p>
+                        <div class="linha-fallback">
+                          <input
+                            type="text"
+                            [(ngModel)]="documentoFallback"
+                            (keyup.enter)="executarFallbackManual()"
+                            aria-label="CPF ou Matrícula do participante"
+                            placeholder="CPF ou Matrícula" />
+                          <button
+                            type="button"
+                            class="btn-secundario btn-touch-md"
+                            [disabled]="!documentoFallback.trim() || processandoManual()"
+                            (click)="executarFallbackManual()">
+                            {{ processandoManual() ? 'Validando...' : 'Confirmar' }}
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    }
                   </div>
                 </div>
               </section>
             }
 
-            <!-- LISTA DE PRESENÇA SEM NÚMERO DE DOCUMENTO -->
-            <section class="card">
-              <div class="topo-lista">
-                <h3>Lista de Presença ({{ totalPresentes() }} / {{ inscritos().length }} presentes)</h3>
-                <button type="button" class="btn-link" (click)="carregarPresencas(ev.id)">
-                  Recarregar
-                </button>
-              </div>
+            <!-- LISTA DE PRESENÇA (EXIBIDA SOMENTE NO MODO ATENDENTE, SEM DOCUMENTO) -->
+            @if (!ehAutoatendimento()) {
+              <section class="totem-card">
+                <div class="topo-lista">
+                  <h3>Lista de Presença ({{ totalPresentes() }} / {{ inscritos().length }} presentes)</h3>
+                  <button type="button" class="btn-link-totem" (click)="carregarPresencas(ev.id)">
+                    Recarregar
+                  </button>
+                </div>
 
-              @if (inscritos().length === 0) {
-                <p class="vazio">Nenhum participante inscrito neste evento ainda.</p>
-              } @else {
-                <table class="tabela-presenca">
-                  <thead>
-                    <tr>
-                      <th>Participante</th>
-                      <th>Status</th>
-                      <th>Método</th>
-                      <th>Horário</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (item of inscritos(); track item.inscricaoId) {
-                      <tr [class.linha-presente]="item.presente">
-                        <td><strong>{{ item.nomeCompleto }}</strong></td>
-                        <td>
-                          <span [class]="item.presente ? 'tag-presente' : 'tag-ausente'">
-                            {{ item.presente ? 'Presente' : 'Aguardando' }}
-                          </span>
-                        </td>
-                        <td>{{ item.metodoCheckIn ?? '-' }}</td>
-                        <td>{{ item.dataHoraCheckIn ? (item.dataHoraCheckIn | date: 'HH:mm:ss') : '-' }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              }
-            </section>
+                @if (inscritos().length === 0) {
+                  <p class="vazio">Nenhum participante inscrito neste evento ainda.</p>
+                } @else {
+                  <div class="tabela-wrapper">
+                    <table class="tabela-presenca tabela-totem">
+                      <thead>
+                        <tr>
+                          <th>Participante</th>
+                          <th>Status</th>
+                          <th>Método</th>
+                          <th>Horário</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (item of inscritos(); track item.inscricaoId) {
+                          <tr [class.linha-presente]="item.presente">
+                            <td><strong>{{ item.nomeCompleto }}</strong></td>
+                            <td>
+                              <span [class]="item.presente ? 'tag-presente' : 'tag-ausente'">
+                                {{ item.presente ? 'Presente' : 'Aguardando' }}
+                              </span>
+                            </td>
+                            <td>{{ item.metodoCheckIn ?? '-' }}</td>
+                            <td>{{ item.dataHoraCheckIn ? (item.dataHoraCheckIn | date: 'HH:mm:ss') : '-' }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              </section>
+            }
           </main>
         </div>
       } @else {
-        <div class="card estado-central">
+        <div class="totem-card estado-central">
           <p>{{ mensagemErro() ?? 'Evento não encontrado.' }}</p>
         </div>
       }
@@ -222,188 +297,87 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
     </div>
   `,
   styles: [`
-    .totem-backdrop {
-      --totem-titulo: #0f172a;
-      --totem-meta: #334155;
-      --totem-borda-topo: rgba(15, 23, 42, 0.16);
-      --totem-pill-bg: rgba(255, 255, 255, 0.88);
-      --totem-pill-borda: rgba(15, 23, 42, 0.14);
-      --totem-marca-texto: #1d4ed8;
-      --totem-online-texto: #15803d;
-      --totem-offline-texto: #475569;
-      --totem-tempo-texto: #0f172a;
-      min-height: 100vh;
-      width: 100%;
-      transition: background-color 0.2s ease, color 0.2s ease;
-    }
-    .totem-backdrop.tema-escuro {
-      --totem-titulo: #f8fafc;
-      --totem-meta: #e2e8f0;
-      --totem-borda-topo: rgba(255, 255, 255, 0.22);
-      --totem-pill-bg: rgba(15, 23, 42, 0.62);
-      --totem-pill-borda: rgba(255, 255, 255, 0.22);
-      --totem-marca-texto: #93c5fd;
-      --totem-online-texto: #86efac;
-      --totem-offline-texto: #cbd5e1;
-      --totem-tempo-texto: #f8fafc;
-    }
-    .totem-pagina {
-      max-width: 1600px;
-      min-height: 100vh;
-      margin: 0 auto;
-      padding: 1.5rem;
-      font-family: system-ui, -apple-system, sans-serif;
-      color: #1e293b;
-      box-sizing: border-box;
-    }
-    .totem-pagina *, .totem-pagina *::before, .totem-pagina *::after { box-sizing: border-box; }
-    .layout-totem {
-      display: grid;
-      grid-template-columns: minmax(340px, 500px) minmax(0, 1fr);
-      gap: 1.5rem;
-      align-items: start;
-    }
-    @media (max-width: 980px) {
-      .layout-totem { grid-template-columns: 1fr; }
-    }
-    .coluna-imagem {
-      position: sticky;
-      top: 1.5rem;
-    }
+    .totem-pagina { max-width: 1600px; min-height: 100vh; margin: 0 auto; padding: 1.5rem; color: var(--totem-texto); }
+    .layout-totem { display: grid; grid-template-columns: minmax(320px, 460px) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+    @media (max-width: 1024px) { .layout-totem { grid-template-columns: 1fr; } }
+    .coluna-imagem { position: sticky; top: 1.5rem; }
     .card-imagem {
       background: #0f172a;
       border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 12px;
+      border-radius: var(--raio-lg);
       overflow: hidden;
       min-height: calc(100vh - 3rem);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
     }
-    .card-imagem.modo-preencher {
-      height: calc(100vh - 3rem);
-      min-height: 0;
-    }
-    .card-imagem.modo-ajustar {
-      min-height: 0;
-      background: transparent;
-      border-color: transparent;
-      box-shadow: none;
-    }
-    @media (max-width: 980px) {
+    .card-imagem.modo-preencher { height: calc(100vh - 3rem); min-height: 0; }
+    .card-imagem.modo-ajustar { min-height: 0; background: transparent; border-color: transparent; box-shadow: none; }
+    @media (max-width: 1024px) {
       .coluna-imagem { position: static; }
-      .card-imagem { min-height: 260px; }
-      .card-imagem.modo-preencher { height: 420px; }
+      .card-imagem { min-height: 180px; }
+      .card-imagem.modo-preencher { height: 280px; }
     }
-    .moldura-imagem {
-      flex: 1;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .card-imagem.modo-preencher .moldura-imagem img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    .card-imagem.modo-ajustar .moldura-imagem img {
-      width: 100%;
-      height: auto;
-      max-height: calc(100vh - 3rem);
-      object-fit: contain;
-      border-radius: 12px;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
-      display: block;
-    }
-    .placeholder-imagem {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 2.5rem 1.75rem;
-      color: #cbd5e1;
-      gap: 0.75rem;
-      background: linear-gradient(165deg, #0f172a 0%, #1e293b 100%);
-    }
+    .moldura-imagem { flex: 1; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    .card-imagem.modo-preencher .moldura-imagem img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .card-imagem.modo-ajustar .moldura-imagem img { width: 100%; height: auto; max-height: calc(100vh - 3rem); object-fit: contain; border-radius: var(--raio-lg); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28); display: block; }
+    .placeholder-imagem { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem 1.5rem; color: #cbd5e1; gap: 0.65rem; background: linear-gradient(165deg, #0f172a 0%, #1e293b 100%); }
     .marca-poster { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #60a5fa; }
     .placeholder-imagem h2 { margin: 0; color: #f8fafc; font-size: 1.35rem; line-height: 1.3; }
     .poster-palestrante { margin: 0; color: #93c5fd; font-size: 0.95rem; font-weight: 600; }
     .poster-meta { margin: 0.25rem 0 0; font-size: 0.85rem; color: #94a3b8; line-height: 1.5; }
-    .coluna-operacao {
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-      min-width: 0;
-    }
-    .totem-topo {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 1rem;
-      flex-wrap: wrap;
-      padding-bottom: 1rem;
-      border-bottom: 1px solid var(--totem-borda-topo);
-    }
-    .marca {
-      display: inline-block;
-      background: var(--totem-pill-bg);
-      border: 1px solid var(--totem-pill-borda);
-      color: var(--totem-marca-texto);
-      padding: 0.2rem 0.55rem;
-      border-radius: 999px;
-      font-size: 0.74rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    .totem-topo h1 { margin: 0.4rem 0 0.35rem; font-size: 1.45rem; color: var(--totem-titulo); }
-    .totem-topo .meta { margin: 0; font-size: 0.88rem; color: var(--totem-meta); }
+    .coluna-operacao { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+    .totem-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; padding-bottom: 1rem; border-bottom: 1px solid var(--totem-borda-topo); }
+    .marca { display: inline-block; background: var(--totem-pill-bg); border: 1px solid var(--totem-pill-borda); color: var(--totem-marca-texto); padding: 0.25rem 0.65rem; border-radius: var(--raio-pill); font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+    .totem-topo h1 { margin: 0.45rem 0 0.35rem; font-size: clamp(1.35rem, 2.2vw, 1.75rem); color: var(--totem-titulo); }
+    .totem-topo .meta { margin: 0; font-size: 0.94rem; color: var(--totem-meta); }
     .totem-topo .meta strong { color: var(--totem-titulo); }
-    .meta { margin: 0; font-size: 0.85rem; color: #64748b; }
     .indicadores-topo { display: flex; flex-direction: column; align-items: flex-end; gap: 0.45rem; }
-    .signalr-status {
-      background: var(--totem-pill-bg);
-      border: 1px solid var(--totem-pill-borda);
-      color: var(--totem-offline-texto);
-      padding: 0.25rem 0.65rem;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-    }
+    .signalr-status { background: var(--totem-pill-bg); border: 1px solid var(--totem-pill-borda); color: var(--totem-offline-texto); padding: 0.3rem 0.75rem; border-radius: var(--raio-pill); font-size: 0.8rem; font-weight: 600; }
     .signalr-status.online { color: var(--totem-online-texto); }
-    .badge-tempo {
-      background: var(--totem-pill-bg);
-      color: var(--totem-tempo-texto);
-      border: 1px solid var(--totem-pill-borda);
-      padding: 0.3rem 0.65rem;
-      border-radius: 6px;
-      font-size: 0.8rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
+    .badge-tempo { background: var(--totem-pill-bg); color: var(--totem-tempo-texto); border: 1px solid var(--totem-pill-borda); padding: 0.35rem 0.75rem; border-radius: var(--raio-sm); font-size: 0.84rem; font-weight: 700; font-variant-numeric: tabular-nums; }
     .badge-tempo.alerta { background: #fef3c7; color: var(--cor-aviso-texto); border-color: #f59e0b; }
+    .totem-card { background: var(--totem-card-bg); border: 1px solid var(--totem-card-borda); border-radius: var(--raio-lg); padding: 1.35rem; color: var(--totem-texto); box-shadow: var(--sombra-card); }
     .estado-central { text-align: center; padding: 2.5rem 1.5rem; }
     .card-expirado { border-color: var(--cor-erro-borda); background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
-    .card-expirado h2 { margin-top: 0; }
-    .grade-totem { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.25rem; }
-    @media (max-width: 760px) { .grade-totem { grid-template-columns: 1fr; } }
-    .box-camera { background: var(--cor-escuro-fundo); border-radius: var(--raio-md); overflow: hidden; min-height: 280px; display: flex; flex-direction: column; justify-content: center; }
-    video { width: 100%; height: 280px; object-fit: cover; transform: scaleX(-1); }
-    .placeholder-totem { display: flex; justify-content: center; align-items: center; height: 280px; }
-    .controles-totem { display: flex; gap: 0.5rem; padding: 0.65rem; background: var(--cor-escuro-superficie); }
-    .fallback-form { background: var(--cor-superficie-suave); padding: 0.9rem; border-radius: var(--raio-md); border: 1px solid var(--cor-borda); }
-    .fallback-form h4 { margin: 0 0 0.25rem; font-size: 0.95rem; }
-    .linha-fallback { display: flex; gap: 0.5rem; margin-top: 0.65rem; }
-    .linha-fallback input { flex: 1; min-width: 0; padding: 0.58rem 0.7rem; border: 1px solid var(--cor-borda-forte); border-radius: var(--raio-sm); font-size: 0.9rem; }
-    .topo-lista { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
-    .topo-lista h3 { margin: 0; font-size: 1.1rem; color: var(--cor-texto-principal); }
-    .vazio { color: var(--cor-texto-suave); margin: 0.5rem 0 0; }
+    .aviso-totem { border-color: var(--cor-info-borda); }
+    .grade-totem { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.35rem; align-items: start; }
+    .grade-totem.coluna-unica { grid-template-columns: 1fr; max-width: 720px; margin: 0 auto; }
+    @media (max-width: 820px) { .grade-totem { grid-template-columns: 1fr; } }
+    .box-camera { background: #090e1a; border-radius: var(--raio-lg); overflow: hidden; border: 1px solid var(--totem-card-borda); }
+    .palco-camera { position: relative; aspect-ratio: 4 / 3; min-height: 300px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    .guia-rosto { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    .oval-rosto { width: 46%; max-width: 220px; aspect-ratio: 3 / 4; border: 2px dashed rgba(147, 197, 253, 0.78); border-radius: 50%; box-shadow: 0 0 0 9999px rgba(9, 14, 26, 0.24); }
+    .dica-camera { position: absolute; left: 0.75rem; right: 0.75rem; bottom: 0.75rem; text-align: center; background: rgba(15, 23, 42, 0.8); color: #f8fafc; font-size: 0.9rem; font-weight: 600; padding: 0.45rem 0.75rem; border-radius: var(--raio-pill); }
+    .placeholder-totem { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1.5rem; text-align: center; }
+    .texto-placeholder { margin: 0; color: #cbd5e1; font-size: 0.98rem; max-width: 300px; }
+    .controles-totem { display: flex; gap: 0.65rem; padding: 0.85rem; background: #111b2e; }
+    .box-fallback { display: flex; flex-direction: column; gap: 1rem; }
+    .estado-espera { background: var(--totem-subcard-bg); border: 1px solid var(--totem-card-borda); border-radius: var(--raio-md); padding: 1.15rem; }
+    .estado-espera strong { display: block; font-size: 1.08rem; margin-bottom: 0.3rem; color: var(--totem-titulo); }
+    .estado-espera p { margin: 0; font-size: 0.94rem; color: var(--totem-texto-suave); }
+    .icone-feedback { flex-shrink: 0; margin-top: 0.1rem; }
+    .conteudo-feedback { flex: 1; min-width: 0; }
+    .conteudo-feedback strong { display: block; font-size: 1.12rem; line-height: 1.3; }
+    .conteudo-feedback p { margin: 0.3rem 0 0; font-size: 0.95rem; }
+    .nota-rearme { display: block; margin-top: 0.4rem; font-size: 0.8rem; opacity: 0.82; }
+    .btn-limpar-feedback { background: rgba(15, 23, 42, 0.1); color: inherit; border: 1px solid currentColor; padding: 0.45rem 0.75rem; border-radius: var(--raio-sm); font-weight: 700; cursor: pointer; }
+    .btn-fallback-toggle { min-height: 52px; width: 100%; background: var(--totem-subcard-bg); color: var(--totem-texto); border: 1px solid var(--totem-card-borda); border-radius: var(--raio-md); font-weight: 600; font-size: 0.95rem; cursor: pointer; padding: 0.75rem 1rem; }
+    .fallback-form { background: var(--totem-subcard-bg); padding: 1.05rem; border-radius: var(--raio-md); border: 1px solid var(--totem-card-borda); }
+    .fallback-topo { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+    .fallback-form h4 { margin: 0; font-size: 1rem; color: var(--totem-titulo); }
+    .meta-card { margin: 0.3rem 0 0; font-size: 0.88rem; color: var(--totem-texto-suave); }
+    .linha-fallback { display: flex; gap: 0.6rem; margin-top: 0.75rem; flex-wrap: wrap; }
+    .linha-fallback input { flex: 1; min-width: 180px; min-height: 52px; padding: 0.7rem 0.85rem; border: 1px solid var(--totem-input-borda); border-radius: var(--raio-md); font-size: 1rem; background: var(--totem-input-bg); color: var(--totem-texto); }
+    .topo-lista { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; }
+    .topo-lista h3 { margin: 0; font-size: 1.12rem; color: var(--totem-titulo); }
+    .btn-link-totem { background: none; border: none; color: var(--totem-link); font-weight: 700; cursor: pointer; padding: 0.35rem 0.55rem; border-radius: var(--raio-sm); }
+    .tabela-totem th { color: var(--totem-texto-suave); border-bottom-color: var(--totem-borda-tabela); }
+    .tabela-totem td { color: var(--totem-texto); border-bottom-color: var(--totem-borda-tabela); }
+    .tabela-totem tr.linha-presente { background: var(--totem-linha-presente); }
+    .vazio { color: var(--totem-texto-suave); margin: 0.5rem 0 0; }
   `]
 })
 export class TotemPortariaComponent implements OnInit, OnDestroy {
@@ -416,6 +390,8 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvasTotem');
   private mediaStream: MediaStream | null = null;
   private timerVerificacao: ReturnType<typeof setInterval> | null = null;
+  private timerRearme: ReturnType<typeof setTimeout> | null = null;
+  private timerCooldown: ReturnType<typeof setTimeout> | null = null;
   private limiteEncerramentoMs: number | null = null;
   private eventoIdAtual: string | null = null;
 
@@ -425,6 +401,8 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   readonly inscritos = signal<InscritoPresencaDto[]>([]);
   readonly cameraTotemAtiva = signal(false);
   readonly validandoRosto = signal(false);
+  readonly processandoManual = signal(false);
+  readonly emCooldown = signal(false);
   readonly ultimoResultadoCheckIn = signal<CheckInResponse | null>(null);
   readonly mensagemErro = signal<string | null>(null);
   readonly prazoExpirado = signal(false);
@@ -432,8 +410,12 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   readonly ultimosMinutos = signal(false);
   readonly imagemBannerUrl = signal<string | null>(null);
   readonly modoAjusteImagem = signal<'cover' | 'contain'>('cover');
-  readonly corFundoTotem = signal<string>('#ffffff');
+  readonly corFundoTotem = signal<string>('#0f172a');
+  readonly modoOperacao = signal<'atendente' | 'autoatendimento'>('atendente');
+  readonly mostrarFallbackManual = signal(false);
+
   readonly ehFundoEscuro = computed(() => this.calcularLuminanciaHex(this.corFundoTotem()) < 0.38);
+  readonly ehAutoatendimento = computed(() => this.modoOperacao() === 'autoatendimento');
 
   documentoFallback = '';
 
@@ -444,7 +426,10 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     } else if (ev.key === this.chaveAjusteStorage(this.eventoIdAtual)) {
       this.modoAjusteImagem.set(ev.newValue === 'contain' ? 'contain' : 'cover');
     } else if (ev.key === this.chaveCorStorage(this.eventoIdAtual)) {
-      this.corFundoTotem.set(ev.newValue || '#ffffff');
+      this.corFundoTotem.set(ev.newValue || '#0f172a');
+    } else if (ev.key === this.chaveModoStorage(this.eventoIdAtual)) {
+      this.modoOperacao.set(ev.newValue === 'autoatendimento' ? 'autoatendimento' : 'atendente');
+      this.mostrarFallbackManual.set(false);
     }
   };
 
@@ -452,7 +437,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     effect(() => {
       const notificacao = this.signalRService.ultimoCheckInRecebido();
       const atual = this.evento();
-      if (notificacao && atual && notificacao.eventoAulaId === atual.id) {
+      if (notificacao && atual && notificacao.eventoAulaId === atual.id && !this.ehAutoatendimento()) {
         this.carregarPresencas(atual.id);
       }
     });
@@ -467,8 +452,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     }
 
     this.eventoIdAtual = eventoId;
-    this.carregarImagemStorage(eventoId);
-    this.carregarCorStorage(eventoId);
+    this.carregarConfiguracoesStorage(eventoId);
     window.addEventListener('storage', this.aoAtualizarStorage);
 
     this.eventosService.listarTodosAdmin().subscribe({
@@ -498,7 +482,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.carregando.set(false);
-        this.mensagemErro.set('Não foi possível carregar os dados do evento.');
+        this.mensagemErro.set('Não foi possível carregar os dados do evento. Verifique a conexão com a rede.');
       }
     });
   }
@@ -506,6 +490,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   async ngOnDestroy(): Promise<void> {
     window.removeEventListener('storage', this.aoAtualizarStorage);
     this.pararMonitoramentoPrazo();
+    this.cancelarTimersFeedback();
     this.desligarCameraTotem();
     const atual = this.evento();
     if (atual) {
@@ -534,10 +519,15 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   }
 
   async ligarCameraTotem(): Promise<void> {
-    this.mensagemErro.set(null);
+    this.limparFeedback();
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.mensagemErro.set('Este navegador não oferece suporte à câmera. Utilize o check-in manual.');
+      return;
+    }
+
     try {
       this.mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 640, height: 480, facingMode: 'user' },
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
         audio: false
       });
       const video = this.videoRef()?.nativeElement;
@@ -545,8 +535,17 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
         video.srcObject = this.mediaStream;
         this.cameraTotemAtiva.set(true);
       }
-    } catch {
-      this.mensagemErro.set('Não foi possível ativar a câmera do totem.');
+    } catch (erro: unknown) {
+      const nomeErro = erro instanceof DOMException ? erro.name : '';
+      if (nomeErro === 'NotAllowedError' || nomeErro === 'PermissionDeniedError') {
+        this.mensagemErro.set('Permissão da câmera negada. Libere o acesso à webcam no navegador ou use o check-in manual.');
+      } else if (nomeErro === 'NotFoundError' || nomeErro === 'DevicesNotFoundError') {
+        this.mensagemErro.set('Nenhuma câmera encontrada neste dispositivo. Utilize o check-in manual.');
+      } else if (nomeErro === 'NotReadableError' || nomeErro === 'TrackStartError') {
+        this.mensagemErro.set('A câmera está ocupada por outro aplicativo ou janela. Feche-o e tente novamente.');
+      } else {
+        this.mensagemErro.set('Não foi possível ativar a câmera do totem. Utilize o check-in manual.');
+      }
     }
   }
 
@@ -559,6 +558,8 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   }
 
   capturarEValidarRosto(): void {
+    if (this.validandoRosto() || this.emCooldown()) return;
+
     const ev = this.evento();
     const video = this.videoRef()?.nativeElement;
     const canvas = this.canvasRef()?.nativeElement;
@@ -574,6 +575,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     canvas.toBlob(
       (blob) => {
         if (!blob) return;
+        this.cancelarTimersFeedback();
         this.validandoRosto.set(true);
         this.mensagemErro.set(null);
 
@@ -582,10 +584,13 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
             this.validandoRosto.set(false);
             this.ultimoResultadoCheckIn.set(res);
             this.carregarPresencas(ev.id);
+            this.agendarCooldownERearme();
           },
           error: (err) => {
             this.validandoRosto.set(false);
-            this.mensagemErro.set(err.error?.erro ?? 'Rosto não reconhecido.');
+            this.ultimoResultadoCheckIn.set(null);
+            this.mensagemErro.set(this.traduzirErroCheckIn(err, 'Rosto não reconhecido. Tente novamente ou use o check-in manual.'));
+            this.agendarCooldownERearme();
           }
         });
       },
@@ -596,25 +601,82 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
 
   executarFallbackManual(): void {
     const ev = this.evento();
-    if (!ev || !this.documentoFallback.trim()) return;
+    if (!ev || !this.documentoFallback.trim() || this.processandoManual()) return;
 
+    this.cancelarTimersFeedback();
+    this.processandoManual.set(true);
     this.mensagemErro.set(null);
+
     this.checkInService
       .checkInManual(ev.id, { documentoParticipante: this.documentoFallback.trim() })
       .subscribe({
         next: (res) => {
+          this.processandoManual.set(false);
           this.ultimoResultadoCheckIn.set(res);
           this.documentoFallback = '';
+          if (this.ehAutoatendimento()) {
+            this.mostrarFallbackManual.set(false);
+          }
           this.carregarPresencas(ev.id);
+          this.agendarCooldownERearme();
         },
         error: (err) => {
-          this.mensagemErro.set(err.error?.erro ?? 'Falha no check-in manual.');
+          this.processandoManual.set(false);
+          this.ultimoResultadoCheckIn.set(null);
+          this.mensagemErro.set(this.traduzirErroCheckIn(err, 'Falha no check-in manual.'));
+          this.agendarCooldownERearme();
         }
       });
   }
 
+  limparFeedback(): void {
+    this.cancelarTimersFeedback();
+    this.ultimoResultadoCheckIn.set(null);
+    this.mensagemErro.set(null);
+    this.emCooldown.set(false);
+  }
+
   fecharJanela(): void {
     window.close();
+  }
+
+  private agendarCooldownERearme(): void {
+    this.cancelarTimersFeedback();
+    this.emCooldown.set(true);
+
+    // Cooldown curto (2s) evita duplo acionamento acidental em telas touch
+    this.timerCooldown = setTimeout(() => {
+      this.emCooldown.set(false);
+      this.timerCooldown = null;
+    }, 2000);
+
+    // Rearme automático (6s) limpa o feedback anterior e retorna à tela de espera
+    this.timerRearme = setTimeout(() => {
+      this.ultimoResultadoCheckIn.set(null);
+      this.mensagemErro.set(null);
+      this.timerRearme = null;
+    }, 6000);
+  }
+
+  private cancelarTimersFeedback(): void {
+    if (this.timerCooldown !== null) {
+      clearTimeout(this.timerCooldown);
+      this.timerCooldown = null;
+    }
+    if (this.timerRearme !== null) {
+      clearTimeout(this.timerRearme);
+      this.timerRearme = null;
+    }
+  }
+
+  private traduzirErroCheckIn(err: { status?: number; error?: { erro?: string } }, padrao: string): string {
+    if (err.status === 0) {
+      return 'Sem conexão com o servidor. Verifique a rede e tente novamente.';
+    }
+    if (err.status === 503 || err.status === 504) {
+      return 'Serviço de reconhecimento temporariamente ocupado. Tente novamente ou utilize o check-in manual.';
+    }
+    return err.error?.erro ?? padrao;
   }
 
   private chaveImagemStorage(eventoId: string): string {
@@ -629,15 +691,18 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     return `olhar_presente_totem_cor_${eventoId}`;
   }
 
-  private carregarImagemStorage(eventoId: string): void {
+  private chaveModoStorage(eventoId: string): string {
+    return `olhar_presente_totem_modo_${eventoId}`;
+  }
+
+  private carregarConfiguracoesStorage(eventoId: string): void {
     this.imagemBannerUrl.set(localStorage.getItem(this.chaveImagemStorage(eventoId)));
     const ajuste = localStorage.getItem(this.chaveAjusteStorage(eventoId));
     this.modoAjusteImagem.set(ajuste === 'contain' ? 'contain' : 'cover');
-  }
-
-  private carregarCorStorage(eventoId: string): void {
-    const salva = localStorage.getItem(this.chaveCorStorage(eventoId));
-    this.corFundoTotem.set(salva || '#ffffff');
+    const corSalva = localStorage.getItem(this.chaveCorStorage(eventoId));
+    this.corFundoTotem.set(corSalva || '#0f172a');
+    const modoSalvo = localStorage.getItem(this.chaveModoStorage(eventoId));
+    this.modoOperacao.set(modoSalvo === 'autoatendimento' ? 'autoatendimento' : 'atendente');
   }
 
   private calcularLuminanciaHex(hex: string): number {
@@ -650,7 +715,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
             .join('')
         : limpo;
 
-    if (!/^[0-9a-fA-F]{6}$/.test(expandido)) return 1;
+    if (!/^[0-9a-fA-F]{6}$/.test(expandido)) return 0;
 
     const canal = (offset: number) => {
       const v = parseInt(expandido.slice(offset, offset + 2), 16) / 255;
@@ -697,6 +762,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
 
   private async encerrarPorExpiracao(): Promise<void> {
     this.pararMonitoramentoPrazo();
+    this.cancelarTimersFeedback();
     this.desligarCameraTotem();
     this.prazoExpirado.set(true);
     this.tempoRestanteTexto.set('00:00:00');

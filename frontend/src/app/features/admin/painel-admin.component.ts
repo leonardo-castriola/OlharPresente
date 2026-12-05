@@ -363,14 +363,40 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                     }
                   </div>
 
-                  @if (corFundoTotemAtual().toLowerCase() !== '#ffffff') {
+                  @if (corFundoTotemAtual().toLowerCase() !== '#0f172a') {
                     <button
                       type="button"
                       class="btn-link"
-                      (click)="definirCorFundoTotem(evento.id, '#ffffff')">
+                      (click)="definirCorFundoTotem(evento.id, '#0f172a')">
                       Padrão
                     </button>
                   }
+                </div>
+              </div>
+
+              <!-- MODO DE OPERAÇÃO DO TOTEM (ATENDENTE VS AUTOATENDIMENTO) -->
+              <div class="painel-cor-totem">
+                <div class="cor-cabecalho">
+                  <strong>Modo da Janela do Totem</strong>
+                  <span class="meta">
+                    {{ modoOperacaoTotemAtual() === 'autoatendimento'
+                      ? 'Autoatendimento: oculta a lista de presenças na tela pública'
+                      : 'Atendente: exibe câmera, fallback manual e lista de presenças' }}
+                  </span>
+                </div>
+                <div class="grupo-ajuste" role="group" aria-label="Modo de operação do totem">
+                  <button
+                    type="button"
+                    [class.ativo]="modoOperacaoTotemAtual() === 'atendente'"
+                    (click)="definirModoOperacaoTotem(evento.id, 'atendente')">
+                    Atendente
+                  </button>
+                  <button
+                    type="button"
+                    [class.ativo]="modoOperacaoTotemAtual() === 'autoatendimento'"
+                    (click)="definirModoOperacaoTotem(evento.id, 'autoatendimento')">
+                    Autoatendimento
+                  </button>
                 </div>
               </div>
 
@@ -624,15 +650,16 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   readonly imagemTotemAtual = signal<string | null>(null);
   readonly infoImagemTotem = signal<string | null>(null);
   readonly modoAjusteImagemAtual = signal<'cover' | 'contain'>('cover');
-  readonly corFundoTotemAtual = signal<string>('#ffffff');
+  readonly corFundoTotemAtual = signal<string>('#0f172a');
+  readonly modoOperacaoTotemAtual = signal<'atendente' | 'autoatendimento'>('atendente');
 
   readonly coresSugeridas = [
-    { nome: 'Branco', hex: '#ffffff' },
-    { nome: 'Cinza Suave', hex: '#f1f5f9' },
-    { nome: 'Azul Noite', hex: '#0f172a' },
+    { nome: 'Azul Noite (Padrão)', hex: '#0f172a' },
+    { nome: 'Ardósia Escuro', hex: '#1e293b' },
     { nome: 'Azul Royal', hex: '#1e3a8a' },
     { nome: 'Esmeralda', hex: '#064e3b' },
-    { nome: 'Vinho', hex: '#4c0519' }
+    { nome: 'Cinza Suave', hex: '#f1f5f9' },
+    { nome: 'Branco', hex: '#ffffff' }
   ];
 
   documentoFallback = '';
@@ -850,7 +877,14 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     const ajuste = localStorage.getItem(`olhar_presente_totem_ajuste_${eventoId}`);
     this.modoAjusteImagemAtual.set(ajuste === 'contain' ? 'contain' : 'cover');
     const corSalva = localStorage.getItem(`olhar_presente_totem_cor_${eventoId}`);
-    this.corFundoTotemAtual.set(corSalva || '#ffffff');
+    this.corFundoTotemAtual.set(corSalva || '#0f172a');
+    const modoSalvo = localStorage.getItem(`olhar_presente_totem_modo_${eventoId}`);
+    this.modoOperacaoTotemAtual.set(modoSalvo === 'autoatendimento' ? 'autoatendimento' : 'atendente');
+  }
+
+  definirModoOperacaoTotem(eventoId: string, modo: 'atendente' | 'autoatendimento'): void {
+    this.modoOperacaoTotemAtual.set(modo);
+    localStorage.setItem(`olhar_presente_totem_modo_${eventoId}`, modo);
   }
 
   aoAlterarCorFundoTotem(event: Event, eventoId: string): void {
@@ -859,7 +893,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   }
 
   definirCorFundoTotem(eventoId: string, hex: string): void {
-    const cor = hex || '#ffffff';
+    const cor = hex || '#0f172a';
     this.corFundoTotemAtual.set(cor);
     localStorage.setItem(`olhar_presente_totem_cor_${eventoId}`, cor);
   }

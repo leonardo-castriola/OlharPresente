@@ -333,6 +333,95 @@ button:disabled {
   overflow-x: auto;
 }
 
+/* Alvos de toque confortáveis e tema do Modo Totem (claro/escuro WCAG) */
+.btn-touch-lg {
+  min-height: 58px;
+  padding: 0.85rem 1.35rem;
+  font-size: 1.06rem;
+  border-radius: var(--raio-md);
+}
+
+.btn-touch-md {
+  min-height: 52px;
+  padding: 0.75rem 1.15rem;
+  font-size: 0.96rem;
+  border-radius: var(--raio-md);
+}
+
+.totem-backdrop {
+  --totem-titulo: #0f172a;
+  --totem-meta: #334155;
+  --totem-borda-topo: rgba(15, 23, 42, 0.16);
+  --totem-pill-bg: rgba(255, 255, 255, 0.9);
+  --totem-pill-borda: rgba(15, 23, 42, 0.14);
+  --totem-marca-texto: #1d4ed8;
+  --totem-online-texto: #15803d;
+  --totem-offline-texto: #475569;
+  --totem-tempo-texto: #0f172a;
+  --totem-card-bg: #ffffff;
+  --totem-card-borda: #dce3ee;
+  --totem-subcard-bg: #f8fafc;
+  --totem-texto: #1e293b;
+  --totem-texto-suave: #475569;
+  --totem-input-bg: #ffffff;
+  --totem-input-borda: #cbd5e1;
+  --totem-linha-presente: #f0fdf4;
+  --totem-borda-tabela: #e2e8f0;
+  --totem-link: #1d4ed8;
+  min-height: 100vh;
+  width: 100%;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.totem-backdrop.tema-escuro {
+  --totem-titulo: #f8fafc;
+  --totem-meta: #cbd5e1;
+  --totem-borda-topo: rgba(255, 255, 255, 0.18);
+  --totem-pill-bg: rgba(15, 23, 42, 0.72);
+  --totem-pill-borda: rgba(148, 163, 184, 0.3);
+  --totem-marca-texto: #93c5fd;
+  --totem-online-texto: #86efac;
+  --totem-offline-texto: #cbd5e1;
+  --totem-tempo-texto: #f8fafc;
+  --totem-card-bg: #162033;
+  --totem-card-borda: rgba(148, 163, 184, 0.24);
+  --totem-subcard-bg: #1e293b;
+  --totem-texto: #f1f5f9;
+  --totem-texto-suave: #cbd5e1;
+  --totem-input-bg: #0f172a;
+  --totem-input-borda: rgba(148, 163, 184, 0.38);
+  --totem-linha-presente: rgba(22, 163, 74, 0.18);
+  --totem-borda-tabela: rgba(148, 163, 184, 0.2);
+  --totem-link: #93c5fd;
+}
+
+.totem-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: var(--raio-md);
+  border: 1px solid transparent;
+}
+
+.totem-feedback.sucesso {
+  background: #ecfdf5;
+  border-color: #34d399;
+  color: #065f46;
+}
+
+.totem-feedback.aviso {
+  background: #fffbeb;
+  border-color: #fbbf24;
+  color: #92400e;
+}
+
+.totem-feedback.erro {
+  background: #fef2f2;
+  border-color: #f87171;
+  color: #991b1b;
+}
+
 /* Tabela e tags de presença compartilhadas */
 .tabela-presenca {
   width: 100%;
