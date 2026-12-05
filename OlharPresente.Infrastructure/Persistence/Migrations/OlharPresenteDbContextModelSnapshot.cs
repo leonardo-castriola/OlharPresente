@@ -17,7 +17,7 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261204170339_InitialCreate";
+    public override string LastMigrationId => "20261205103106_AdicionarApresentadorEvento";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -76,6 +76,14 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid")
                     .HasColumnName("id");
+
+                b.Property<string>("Apresentador")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(150)
+                    .HasColumnType("character varying(150)")
+                    .HasDefaultValue("")
+                    .HasColumnName("apresentador");
 
                 b.Property<int>("CapacidadeMaxima")
                     .HasColumnType("integer")

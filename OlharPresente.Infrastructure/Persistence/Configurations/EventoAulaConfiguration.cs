@@ -16,6 +16,7 @@ public class EventoAulaConfiguration : IEntityTypeConfiguration<EventoAula>
         builder.Property(e => e.Titulo).HasColumnName("titulo").HasMaxLength(150).IsRequired();
         builder.Property(e => e.Descricao).HasColumnName("descricao").HasMaxLength(1000);
         builder.Property(e => e.Local).HasColumnName("local").HasMaxLength(150);
+        builder.Property(e => e.Apresentador).HasColumnName("apresentador").HasMaxLength(150).HasDefaultValue(string.Empty).IsRequired();
         builder.Property(e => e.DataHoraInicio).HasColumnName("data_hora_inicio").IsRequired();
         builder.Property(e => e.DataHoraFim).HasColumnName("data_hora_fim").IsRequired();
         builder.Property(e => e.ToleranciaMinutosAntes).HasColumnName("tolerancia_antes").IsRequired();
