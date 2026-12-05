@@ -59,11 +59,11 @@ frontend/
 ### Modelos (`src/app/core/models/`)
 - **`auth.model.ts`**: `EnumPerfilUsuario`, `RegistrarUsuarioRequest`, `LoginRequest` e `AuthResponse`.
 - **`evento.model.ts`**: `EnumStatusEvento`, `CriarEventoAulaRequest`, `EventoAulaResponse` e `InscritoPresencaDto`.
-- **`biometria-checkin.model.ts`**: `CadastroBiometriaResponse`, `CheckInFallbackManualRequest`, `CheckInResponse` e `NotificacaoCheckInDto`.
+- **`biometria-checkin.model.ts`**: `TermoConsentimentoBiometriaResponse`, `CadastroBiometriaResponse`, `CheckInFallbackManualRequest`, `CheckInResponse` e `NotificacaoCheckInDto`.
 
 ### Serviços (`src/app/core/services/`)
 - **`AuthService`**: gerencia registro, login, logout e persistência da sessão em `localStorage` (`olhar_presente_sessao`), expondo Signals reativos (`usuarioAtual`, `estaAutenticado`, `ehAdministrador`).
-- **`BiometriaService`**: envia captura facial com aceite LGPD (`POST /api/biometria` via `multipart/form-data`) e revogação biométrica (`DELETE /api/biometria`).
+- **`BiometriaService`**: obtém o termo de consentimento vigente (`GET /api/biometria/termo-atual`), envia captura facial com aceite LGPD (`POST /api/biometria` via `multipart/form-data`) e executa revogação biométrica (`DELETE /api/biometria`).
 - **`EventosService`**: encapsula listagem de eventos abertos (`GET /api/eventos`) e administrativa (`GET /api/eventos/gerenciar`), criação, atualização (`PUT`), exclusão após encerramento (`DELETE`), início, encerramento, reabertura no prazo (`PATCH /reabrir`), inscrição de participantes, consulta de presenças e download de relatório em PDF (`GET /relatorio-pdf`).
 - **`CheckInService`**: executa check-in facial enviando o frame capturado (`POST /api/eventos/{eventoId}/check-in/facial`) e fallback manual por documento (`POST /api/eventos/{eventoId}/check-in/manual`).
 - **`PresencaSignalRService`**: gerencia a conexão com `/hubs/presenca` com reconexão automática e autenticação JWT via `accessTokenFactory`, entrando/saindo de grupos de evento (`EntrarNoGrupoEvento` / `SairDoGrupoEvento`) e expondo `ultimoCheckInRecebido` e `conectado` como Signals.
@@ -80,7 +80,7 @@ frontend/
 | Rota | Componente | Proteção | Responsabilidade |
 | --- | --- | --- | --- |
 | `/login` | **`AutenticacaoComponent`** | Pública | Login e auto-cadastro (sempre como `Participante`, sem seleção de perfil privilegiado) com formulários reativos tipados (`ReactiveFormsModule`), botão ocultar/revelar senha e redirecionamento automático para `/admin` ou `/participante`. |
-| `/participante` | **`PortalParticipanteComponent`** | `authGuard` | Captura facial via webcam (`getUserMedia` + `<canvas>` JPEG), aceite de consentimento **LGPD**, cadastro/revogação biométrica e inscrição em eventos/aulas abertos (exibindo apresentador/palestrante e descrição justificada). |
+| `/participante` | **`PortalParticipanteComponent`** | `authGuard` | Captura facial via webcam (`getUserMedia` + `<canvas>` JPEG), exibição da versão do termo **LGPD**, finalidade e prazo de retenção antes do aceite, cadastro/revogação biométrica e inscrição em eventos/aulas abertos (exibindo apresentador/palestrante e descrição justificada). |
 | `/admin` | **`PainelAdminComponent`** | `adminGuard` | Criação, edição (**Alterar Dados**), exportação de **Relatório PDF**, exclusão protegida (**Excluir Evento**, liberada apenas após o encerramento), **Reabrir Portaria** (dentro do prazo limite de validação), botão **Abrir Totem**, personalização de **Imagem Lateral** (`1080 × 1920 px` ou `1080 × 1350 px`, modos *Preencher* / *Ajustar*) e **Cor de Fundo do Totem** sincronizadas ao vivo, campo **Apresentador / Palestrante**, contadores de limite de caracteres, modo **Totem**, **fallback manual** e lista de presença em tempo real via **SignalR**. |
 | `/totem/:eventoId` | **`TotemPortariaComponent`** | `adminGuard` | Janela independente do **Totem** em duas colunas (banner do evento à esquerda sem controles administrativos + câmera facial, fallback manual e lista de presença sem número de documento à direita), cor de fundo com **contraste automático WCAG**, contador regressivo e **fechamento automático** ao expirar o prazo limite de validação. |
 
