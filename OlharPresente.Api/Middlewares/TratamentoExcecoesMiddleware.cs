@@ -27,6 +27,11 @@ public class TratamentoExcecoesMiddleware(
                 HttpStatusCode.RequestEntityTooLarge,
                 "A imagem enviada excede o tamanho máximo permitido de 5 MB.");
         }
+        catch (ConflitoUnicidadeException ex)
+        {
+            logger.LogWarning("Conflito de unicidade ({Restricao}): {Mensagem}", ex.NomeRestricao, ex.Message);
+            await EscreverRespostaErroAsync(context, HttpStatusCode.Conflict, ex.Message);
+        }
         catch (RegraNegocioException ex)
         {
             logger.LogWarning("Violação de regra de negócio: {Mensagem}", ex.Message);
