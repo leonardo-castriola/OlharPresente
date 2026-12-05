@@ -38,20 +38,26 @@ public class RealizarCheckInManualUseCase(
         var presencaExistente = await presencaRepositorio.ObterPorInscricaoIdAsync(inscricao.Id, cancellationToken);
         if (presencaExistente is not null)
         {
-            return new CheckInResponse(
-                PresencaConfirmada: true,
-                JaEstavaRegistrado: true,
-                participante.Id,
-                participante.NomeCompleto,
-                presencaExistente.DataHoraCheckIn,
-                presencaExistente.Metodo.ToString(),
-                presencaExistente.NivelConfianca,
-                $"Presença de {participante.NomeCompleto} já estava registrada.");
+            return CriarRespostaJaRegistrado(participante, presencaExistente);
         }
 
         var registro = RegistroPresenca.CriarPorFallbackManual(inscricao.Id, operadorId);
-        await presencaRepositorio.AdicionarAsync(registro, cancellationToken);
-        await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+        try
+        {
+            await presencaRepositorio.AdicionarAsync(registro, cancellationToken);
+            await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+        }
+        catch (ConflitoUnicidadeException)
+        {
+            // Corrida concorrente resolvida pela restrição única no banco: retorna o registro vencedor de forma idempotente sem renotificar
+            var presencaConcorrente = await presencaRepositorio.ObterPorInscricaoIdAsync(inscricao.Id, cancellationToken);
+            if (presencaConcorrente is not null)
+            {
+                return CriarRespostaJaRegistrado(participante, presencaConcorrente);
+            }
+
+            throw;
+        }
 
         await notificador.NotificarNovoCheckInAsync(new NotificacaoCheckInDto(
             eventoAulaId,
@@ -72,4 +78,17 @@ public class RealizarCheckInManualUseCase(
             null,
             $"Check-in manual confirmado para {participante.NomeCompleto}.");
     }
+
+    private static CheckInResponse CriarRespostaJaRegistrado(
+        Usuario participante,
+        RegistroPresenca presencaExistente) =>
+        new(
+            PresencaConfirmada: true,
+            JaEstavaRegistrado: true,
+            participante.Id,
+            participante.NomeCompleto,
+            presencaExistente.DataHoraCheckIn,
+            presencaExistente.Metodo.ToString(),
+            presencaExistente.NivelConfianca,
+            $"Presença de {participante.NomeCompleto} já estava registrada.");
 }

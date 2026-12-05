@@ -60,20 +60,26 @@ public class RealizarCheckInFacialUseCase(
         var presencaExistente = await presencaRepositorio.ObterPorInscricaoIdAsync(inscricao.Id, cancellationToken);
         if (presencaExistente is not null)
         {
-            return new CheckInResponse(
-                PresencaConfirmada: true,
-                JaEstavaRegistrado: true,
-                usuarioId,
-                nomeCompleto,
-                presencaExistente.DataHoraCheckIn,
-                presencaExistente.Metodo.ToString(),
-                presencaExistente.NivelConfianca,
-                $"Presença de {nomeCompleto} já havia sido registrada anteriormente.");
+            return CriarRespostaJaRegistrado(usuarioId, nomeCompleto, presencaExistente);
         }
 
         var registro = RegistroPresenca.CriarPorReconhecimentoFacial(inscricao.Id, similaridade);
-        await presencaRepositorio.AdicionarAsync(registro, cancellationToken);
-        await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+        try
+        {
+            await presencaRepositorio.AdicionarAsync(registro, cancellationToken);
+            await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+        }
+        catch (ConflitoUnicidadeException)
+        {
+            // Corrida concorrente resolvida pela restrição única no banco: retorna o registro vencedor de forma idempotente sem renotificar
+            var presencaConcorrente = await presencaRepositorio.ObterPorInscricaoIdAsync(inscricao.Id, cancellationToken);
+            if (presencaConcorrente is not null)
+            {
+                return CriarRespostaJaRegistrado(usuarioId, nomeCompleto, presencaConcorrente);
+            }
+
+            throw;
+        }
 
         var usuario = await usuarioRepositorio.ObterPorIdAsync(usuarioId, cancellationToken);
 
@@ -96,4 +102,18 @@ public class RealizarCheckInFacialUseCase(
             similaridade,
             $"Bem-vindo(a), {nomeCompleto}! Presença confirmada.");
     }
+
+    private static CheckInResponse CriarRespostaJaRegistrado(
+        Guid usuarioId,
+        string nomeCompleto,
+        RegistroPresenca presencaExistente) =>
+        new(
+            PresencaConfirmada: true,
+            JaEstavaRegistrado: true,
+            usuarioId,
+            nomeCompleto,
+            presencaExistente.DataHoraCheckIn,
+            presencaExistente.Metodo.ToString(),
+            presencaExistente.NivelConfianca,
+            $"Presença de {nomeCompleto} já havia sido registrada anteriormente.");
 }

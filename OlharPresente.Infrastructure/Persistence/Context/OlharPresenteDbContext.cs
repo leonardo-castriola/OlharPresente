@@ -1,5 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using OlharPresente.Domain.Entities;
+using OlharPresente.Domain.Exceptions;
 using OlharPresente.Domain.Interfaces;
 
 namespace OlharPresente.Infrastructure.Persistence.Context;
@@ -21,5 +23,24 @@ public class OlharPresenteDbContext(DbContextOptions<OlharPresenteDbContext> opt
     }
 
     public async Task<int> SalvarAlteracoesAsync(CancellationToken cancellationToken = default)
-        => await SaveChangesAsync(cancellationToken);
+    {
+        try
+        {
+            return await SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pgEx &&
+                                           pgEx.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            // Destaca entradas em conflito para evitar que fiquem presas no ChangeTracker após erro de unicidade
+            foreach (var entry in ex.Entries)
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            throw new ConflitoUnicidadeException(
+                "Já existe um registro conflitante com a mesma chave única.",
+                pgEx.ConstraintName,
+                ex);
+        }
+    }
 }
