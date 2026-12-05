@@ -1,7 +1,9 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using OlharPresente.Api.Extensions;
 using OlharPresente.Application.DTOs;
+using OlharPresente.Application.Security;
 using OlharPresente.Application.UseCases.Biometria;
 using OlharPresente.Domain.Exceptions;
 
@@ -14,9 +16,13 @@ public class BiometriaController : ControllerBase
 {
     [HttpPost]
     [Consumes("multipart/form-data")]
+    [RequestSizeLimit(LimitesUploadImagemOptions.TamanhoMaximoBytesPadrao)]
+    [RequestFormLimits(MultipartBodyLengthLimit = LimitesUploadImagemOptions.TamanhoMaximoBytesPadrao)]
+    [EnableRateLimiting("BiometriaUpload")]
     public async Task<ActionResult<CadastroBiometriaResponse>> Cadastrar(
         [FromForm] bool consentimentoLgpdAceito,
         IFormFile imagem,
+        [FromServices] ValidadorImagemUpload validadorImagem,
         [FromServices] CadastrarBiometriaUseCase useCase,
         CancellationToken cancellationToken)
     {
@@ -25,6 +31,7 @@ public class BiometriaController : ControllerBase
 
         var usuarioId = User.ObterUsuarioId();
         await using var stream = imagem.OpenReadStream();
+        validadorImagem.Validar(stream, imagem.Length, imagem.ContentType);
 
         var resposta = await useCase.ExecutarAsync(
             usuarioId,

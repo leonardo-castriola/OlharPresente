@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -14,7 +15,10 @@ using OlharPresente.Application.UseCases.CheckIn;
 using OlharPresente.Application.UseCases.Eventos;
 using OlharPresente.Infrastructure;
 using OlharPresente.Infrastructure.Persistence.Context;
+using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -33,6 +37,63 @@ ValidadorConfiguracaoSeguranca.Validar(
 
 // Camada de Infraestrutura
 builder.Services.AdicionarInfraestrutura(builder.Configuration);
+
+// Validação de upload de imagens biométricas
+var limitesUploadImagem = builder.Configuration
+    .GetSection(LimitesUploadImagemOptions.Secao)
+    .Get<LimitesUploadImagemOptions>() ?? new LimitesUploadImagemOptions();
+builder.Services.AddSingleton(limitesUploadImagem);
+builder.Services.AddSingleton<ValidadorImagemUpload>();
+
+// Rate limiting por usuário autenticado (ou IP) nos endpoints biométricos
+var biometriaPermitLimit = builder.Configuration.GetValue("RateLimiting:BiometriaUpload:PermitLimit", 15);
+var biometriaWindowSeconds = builder.Configuration.GetValue("RateLimiting:BiometriaUpload:WindowSeconds", 60);
+var checkInPermitLimit = builder.Configuration.GetValue("RateLimiting:CheckInFacial:PermitLimit", 60);
+var checkInWindowSeconds = builder.Configuration.GetValue("RateLimiting:CheckInFacial:WindowSeconds", 60);
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        var payload = JsonSerializer.Serialize(new
+        {
+            sucesso = false,
+            erro = "Muitas requisições em pouco tempo. Aguarde alguns instantes e tente novamente.",
+            timestamp = DateTime.UtcNow
+        });
+        await context.HttpContext.Response.WriteAsync(payload, cancellationToken);
+    };
+
+    static string ObterChaveParticao(HttpContext httpContext) =>
+        httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+        ?? httpContext.User.FindFirstValue("sub")
+        ?? httpContext.Connection.RemoteIpAddress?.ToString()
+        ?? "anonimo";
+
+    options.AddPolicy("BiometriaUpload", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"biometria:{ObterChaveParticao(httpContext)}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Max(1, biometriaPermitLimit),
+                Window = TimeSpan.FromSeconds(Math.Max(1, biometriaWindowSeconds)),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            }));
+
+    options.AddPolicy("CheckInFacial", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"checkin:{ObterChaveParticao(httpContext)}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Max(1, checkInPermitLimit),
+                Window = TimeSpan.FromSeconds(Math.Max(1, checkInWindowSeconds)),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            }));
+});
 
 // Casos de Uso (Application)
 builder.Services.AddScoped<RegistrarUsuarioUseCase>();
@@ -153,6 +214,7 @@ else
 app.UseCors("CorsAngular");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 app.MapHub<PresencaHub>("/hubs/presenca");
