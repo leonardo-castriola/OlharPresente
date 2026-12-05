@@ -5,6 +5,7 @@
     <Project Path="OlharPresente.Application/OlharPresente.Application.csproj" />
     <Project Path="OlharPresente.Domain/OlharPresente.Domain.csproj" />
     <Project Path="OlharPresente.Infrastructure/OlharPresente.Infrastructure.csproj" />
+    <Project Path="OlharPresente.TestesIntegracao/OlharPresente.TestesIntegracao.csproj" />
     <Project Path="OlharPresente.TestesUnitarios/OlharPresente.TestesUnitarios.csproj" />
   </Folder>
   <Folder Name="/Itens de Solução/">

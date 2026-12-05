@@ -69,14 +69,15 @@ public class RegistrarUsuarioUseCaseTests
     }
 
     [Fact]
-    public async Task AlterarPerfil_AdministradorPromoveParticipante_DeveAtualizarPerfilESalvar()
+    public async Task AlterarPerfil_AdministradorPromoveParticipante_DeveAtualizarPerfilPersistirAuditoriaESalvar()
     {
         // Arrange
         var operadorId = Guid.NewGuid();
         var participante = new Usuario("Maria Silva", "maria@teste.com", "99988877766", "hash", EnumPerfilUsuario.Participante);
+        var auditoriaPerfilRepo = Substitute.For<IAuditoriaAlteracaoPerfilRepositorio>();
         _usuarioRepositorio.ObterPorIdAsync(participante.Id, Arg.Any<CancellationToken>()).Returns(participante);
 
-        var useCase = new AlterarPerfilUsuarioUseCase(_usuarioRepositorio, _unitOfWork);
+        var useCase = new AlterarPerfilUsuarioUseCase(_usuarioRepositorio, auditoriaPerfilRepo, _unitOfWork);
 
         // Act
         var resposta = await useCase.ExecutarAsync(
@@ -87,6 +88,13 @@ public class RegistrarUsuarioUseCaseTests
         // Assert
         Assert.Equal(EnumPerfilUsuario.Administrador, resposta.Perfil);
         Assert.Equal(EnumPerfilUsuario.Administrador, participante.Perfil);
+        await auditoriaPerfilRepo.Received(1).AdicionarAsync(
+            Arg.Is<AuditoriaAlteracaoPerfil>(a =>
+                a.OperadorId == operadorId &&
+                a.UsuarioAlvoId == participante.Id &&
+                a.PerfilAnterior == EnumPerfilUsuario.Participante &&
+                a.NovoPerfil == EnumPerfilUsuario.Administrador),
+            Arg.Any<CancellationToken>());
         await _unitOfWork.Received(1).SalvarAlteracoesAsync(Arg.Any<CancellationToken>());
     }
 
@@ -95,7 +103,8 @@ public class RegistrarUsuarioUseCaseTests
     {
         // Arrange
         var adminId = Guid.NewGuid();
-        var useCase = new AlterarPerfilUsuarioUseCase(_usuarioRepositorio, _unitOfWork);
+        var auditoriaPerfilRepo = Substitute.For<IAuditoriaAlteracaoPerfilRepositorio>();
+        var useCase = new AlterarPerfilUsuarioUseCase(_usuarioRepositorio, auditoriaPerfilRepo, _unitOfWork);
 
         // Act & Assert
         await Assert.ThrowsAsync<RegraNegocioException>(() =>
@@ -103,5 +112,7 @@ public class RegistrarUsuarioUseCaseTests
                 adminId,
                 adminId,
                 new AlterarPerfilUsuarioRequest(EnumPerfilUsuario.Participante)));
+
+        await auditoriaPerfilRepo.DidNotReceiveWithAnyArgs().AdicionarAsync(default!, default);
     }
 }
