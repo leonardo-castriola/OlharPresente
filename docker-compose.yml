@@ -74,9 +74,7 @@ services:
     networks:
       - olhar-presente-net
 
-  # Opcional — ative com: docker compose --profile tools up -d
   pgadmin:
-    profiles: ["tools"]
     image: dpage/pgadmin4:latest
     container_name: olhar-presente-pgadmin
     restart: unless-stopped
