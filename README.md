@@ -370,11 +370,8 @@ cd OlharPresente
 # Crie o .env local a partir do exemplo (ajuste senhas se desejar)
 cp .env.example .env
 
-# Sobe toda a stack: PostgreSQL (pgvector) + Vision Service + API (.NET 11) + Frontend (Angular/Nginx)
+# Sobe toda a stack: PostgreSQL (pgvector) + Vision Service + API (.NET 11) + Frontend (Angular/Nginx) + pgAdmin 4
 docker compose up --build
-
-# Opcional: subir também o pgAdmin (profile tools)
-docker compose --profile tools up --build
 ```
 
 Serviços expostos por padrão:
@@ -384,8 +381,8 @@ Serviços expostos por padrão:
 | **Frontend Web (Angular + Nginx)** | `http://localhost:4200` | SPA completa (`/login`, `/participante`, `/admin`) com fallback SPA no Nginx |
 | **API + Swagger UI** | `http://localhost:5295` | Redireciona `/` → `/swagger`; migrations aplicadas automaticamente no startup |
 | **Vision Service** | `http://localhost:8000` | Redireciona `/` → `/docs` (FastAPI + InsightFace `buffalo_s`; healthcheck em `/health`) |
+| **pgAdmin 4** | `http://localhost:5050` | Login padrão: `admin@olharpresente.com` / `admin` (host interno: `postgres`) |
 | **PostgreSQL + pgvector** | `localhost:5432` | Banco `olhar_presente_db` (protocolo PostgreSQL, sem interface HTTP) |
-| **pgAdmin 4** *(profile `tools`)* | `http://localhost:5050` | Login padrão: `admin@olharpresente.com` / `admin` (host interno: `postgres`) |
 
 ### Opção 2: Execução local com .NET SDK
 
