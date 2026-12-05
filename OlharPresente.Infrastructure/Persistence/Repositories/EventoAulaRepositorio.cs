@@ -28,4 +28,7 @@ public class EventoAulaRepositorio(OlharPresenteDbContext context) : IEventoAula
 
     public async Task AdicionarAsync(EventoAula evento, CancellationToken cancellationToken = default)
         => await context.EventosAulas.AddAsync(evento, cancellationToken);
+
+    public void Remover(EventoAula evento)
+        => context.EventosAulas.Remove(evento);
 }

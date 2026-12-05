@@ -10,7 +10,19 @@ public record CriarEventoAulaRequest(
     DateTime DataHoraFim,
     int ToleranciaMinutosAntes,
     int ToleranciaMinutosDepois,
-    int CapacidadeMaxima);
+    int CapacidadeMaxima,
+    string Apresentador = "");
+
+public record AtualizarEventoAulaRequest(
+    string Titulo,
+    string Descricao,
+    string Local,
+    DateTime DataHoraInicio,
+    DateTime DataHoraFim,
+    int ToleranciaMinutosAntes,
+    int ToleranciaMinutosDepois,
+    int CapacidadeMaxima,
+    string Apresentador = "");
 
 public record EventoAulaResponse(
     Guid Id,
@@ -21,7 +33,10 @@ public record EventoAulaResponse(
     DateTime DataHoraFim,
     int CapacidadeMaxima,
     int TotalInscritos,
-    EnumStatusEvento Status);
+    EnumStatusEvento Status,
+    int ToleranciaMinutosAntes = 15,
+    int ToleranciaMinutosDepois = 30,
+    string Apresentador = "");
 
 public record InscritoPresencaDto(
     Guid InscricaoId,

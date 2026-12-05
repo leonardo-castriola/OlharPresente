@@ -22,7 +22,8 @@ public class CriarEventoAulaUseCase(
             request.DataHoraFim,
             request.ToleranciaMinutosAntes,
             request.ToleranciaMinutosDepois,
-            request.CapacidadeMaxima);
+            request.CapacidadeMaxima,
+            request.Apresentador);
 
         await eventoRepositorio.AdicionarAsync(evento, cancellationToken);
         await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
@@ -36,6 +37,9 @@ public class CriarEventoAulaUseCase(
             evento.DataHoraFim,
             evento.CapacidadeMaxima,
             TotalInscritos: 0,
-            evento.Status);
+            evento.Status,
+            evento.ToleranciaMinutosAntes,
+            evento.ToleranciaMinutosDepois,
+            evento.Apresentador);
     }
 }

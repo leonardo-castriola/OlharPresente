@@ -29,7 +29,10 @@ public class EventosController : ControllerBase
             e.DataHoraFim,
             e.CapacidadeMaxima,
             e.Inscricoes.Count,
-            e.Status)).ToList();
+            e.Status,
+            e.ToleranciaMinutosAntes,
+            e.ToleranciaMinutosDepois,
+            e.Apresentador)).ToList();
 
         return Ok(resposta);
     }
@@ -44,6 +47,62 @@ public class EventosController : ControllerBase
         var organizadorId = User.ObterUsuarioId();
         var resposta = await useCase.ExecutarAsync(organizadorId, request, cancellationToken);
         return CreatedAtAction(nameof(ObterDetalhesPresenca), new { eventoId = resposta.Id }, resposta);
+    }
+
+    [HttpPut("{eventoId:guid}")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<ActionResult<EventoAulaResponse>> Atualizar(
+        Guid eventoId,
+        [FromBody] AtualizarEventoAulaRequest request,
+        [FromServices] IEventoAulaRepositorio eventoRepositorio,
+        [FromServices] IUnitOfWork unitOfWork,
+        CancellationToken cancellationToken)
+    {
+        var evento = await eventoRepositorio.ObterComInscricoesAsync(eventoId, cancellationToken)
+            ?? throw new RegraNegocioException("Evento não encontrado.");
+
+        evento.AtualizarDados(
+            request.Titulo,
+            request.Descricao,
+            request.Local,
+            request.DataHoraInicio,
+            request.DataHoraFim,
+            request.ToleranciaMinutosAntes,
+            request.ToleranciaMinutosDepois,
+            request.CapacidadeMaxima,
+            request.Apresentador);
+
+        await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+
+        return Ok(new EventoAulaResponse(
+            evento.Id,
+            evento.Titulo,
+            evento.Descricao,
+            evento.Local,
+            evento.DataHoraInicio,
+            evento.DataHoraFim,
+            evento.CapacidadeMaxima,
+            evento.Inscricoes.Count,
+            evento.Status,
+            evento.ToleranciaMinutosAntes,
+            evento.ToleranciaMinutosDepois,
+            evento.Apresentador));
+    }
+
+    [HttpDelete("{eventoId:guid}")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> Excluir(
+        Guid eventoId,
+        [FromServices] IEventoAulaRepositorio eventoRepositorio,
+        [FromServices] IUnitOfWork unitOfWork,
+        CancellationToken cancellationToken)
+    {
+        var evento = await eventoRepositorio.ObterPorIdAsync(eventoId, cancellationToken)
+            ?? throw new RegraNegocioException("Evento não encontrado.");
+
+        eventoRepositorio.Remover(evento);
+        await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+        return NoContent();
     }
 
     [HttpPatch("{eventoId:guid}/iniciar")]

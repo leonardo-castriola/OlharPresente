@@ -5,11 +5,17 @@ namespace OlharPresente.Domain.Entities;
 
 public class EventoAula
 {
+    public const int TamanhoMaximoTitulo = 150;
+    public const int TamanhoMaximoLocal = 150;
+    public const int TamanhoMaximoDescricao = 1000;
+    public const int TamanhoMaximoApresentador = 150;
+
     public Guid Id { get; private set; }
     public Guid OrganizadorId { get; private set; }
     public string Titulo { get; private set; } = string.Empty;
     public string Descricao { get; private set; } = string.Empty;
     public string Local { get; private set; } = string.Empty;
+    public string Apresentador { get; private set; } = string.Empty;
     public DateTime DataHoraInicio { get; private set; }
     public DateTime DataHoraFim { get; private set; }
     public int ToleranciaMinutosAntes { get; private set; }
@@ -31,10 +37,84 @@ public class EventoAula
         DateTime dataHoraFim,
         int toleranciaMinutosAntes,
         int toleranciaMinutosDepois,
+        int capacidadeMaxima,
+        string apresentador = "")
+    {
+        Id = Guid.NewGuid();
+        OrganizadorId = organizadorId;
+        AplicarDados(
+            titulo,
+            descricao,
+            local,
+            apresentador,
+            dataHoraInicio,
+            dataHoraFim,
+            toleranciaMinutosAntes,
+            toleranciaMinutosDepois,
+            capacidadeMaxima);
+        Status = EnumStatusEvento.Agendado;
+    }
+
+    public void AtualizarDados(
+        string titulo,
+        string descricao,
+        string local,
+        DateTime dataHoraInicio,
+        DateTime dataHoraFim,
+        int toleranciaMinutosAntes,
+        int toleranciaMinutosDepois,
+        int capacidadeMaxima,
+        string apresentador = "")
+    {
+        if (Status == EnumStatusEvento.Encerrado || Status == EnumStatusEvento.Cancelado)
+            throw new RegraNegocioException("Não é possível alterar um evento encerrado ou cancelado.");
+
+        var totalConfirmadas = _inscricoes.Count(i => i.Status == EnumStatusInscricao.Confirmada);
+        if (capacidadeMaxima < totalConfirmadas)
+            throw new RegraNegocioException($"A capacidade máxima não pode ser menor que o total de inscritos confirmados ({totalConfirmadas}).");
+
+        AplicarDados(
+            titulo,
+            descricao,
+            local,
+            apresentador,
+            dataHoraInicio,
+            dataHoraFim,
+            toleranciaMinutosAntes,
+            toleranciaMinutosDepois,
+            capacidadeMaxima);
+    }
+
+    private void AplicarDados(
+        string titulo,
+        string descricao,
+        string local,
+        string apresentador,
+        DateTime dataHoraInicio,
+        DateTime dataHoraFim,
+        int toleranciaMinutosAntes,
+        int toleranciaMinutosDepois,
         int capacidadeMaxima)
     {
         if (string.IsNullOrWhiteSpace(titulo))
             throw new RegraNegocioException("O título do evento ou aula é obrigatório.");
+
+        var tituloNormalizado = titulo.Trim();
+        var localNormalizado = local?.Trim() ?? string.Empty;
+        var descricaoNormalizada = descricao?.Trim() ?? string.Empty;
+        var apresentadorNormalizado = apresentador?.Trim() ?? string.Empty;
+
+        if (tituloNormalizado.Length > TamanhoMaximoTitulo)
+            throw new RegraNegocioException($"O título do evento ou aula deve ter no máximo {TamanhoMaximoTitulo} caracteres.");
+
+        if (localNormalizado.Length > TamanhoMaximoLocal)
+            throw new RegraNegocioException($"O local do evento ou aula deve ter no máximo {TamanhoMaximoLocal} caracteres.");
+
+        if (descricaoNormalizada.Length > TamanhoMaximoDescricao)
+            throw new RegraNegocioException($"A descrição do evento ou aula deve ter no máximo {TamanhoMaximoDescricao} caracteres.");
+
+        if (apresentadorNormalizado.Length > TamanhoMaximoApresentador)
+            throw new RegraNegocioException($"O apresentador/palestrante deve ter no máximo {TamanhoMaximoApresentador} caracteres.");
 
         if (dataHoraFim <= dataHoraInicio)
             throw new RegraNegocioException("A data/hora de término deve ser posterior ao início.");
@@ -42,17 +122,15 @@ public class EventoAula
         if (capacidadeMaxima <= 0)
             throw new RegraNegocioException("A capacidade máxima deve ser maior que zero.");
 
-        Id = Guid.NewGuid();
-        OrganizadorId = organizadorId;
-        Titulo = titulo.Trim();
-        Descricao = descricao?.Trim() ?? string.Empty;
-        Local = local?.Trim() ?? string.Empty;
+        Titulo = tituloNormalizado;
+        Descricao = descricaoNormalizada;
+        Local = localNormalizado;
+        Apresentador = apresentadorNormalizado;
         DataHoraInicio = DateTime.SpecifyKind(dataHoraInicio, DateTimeKind.Utc);
         DataHoraFim = DateTime.SpecifyKind(dataHoraFim, DateTimeKind.Utc);
         ToleranciaMinutosAntes = Math.Max(0, toleranciaMinutosAntes);
         ToleranciaMinutosDepois = Math.Max(0, toleranciaMinutosDepois);
         CapacidadeMaxima = capacidadeMaxima;
-        Status = EnumStatusEvento.Agendado;
     }
 
     public void IniciarEvento()
