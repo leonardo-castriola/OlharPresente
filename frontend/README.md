@@ -46,7 +46,10 @@ frontend/
         │       ├── biometria.service.ts         # Cadastro (FormData + LGPD) e revogação biométrica
         │       ├── checkin.service.ts           # Check-in facial (FormData) e fallback manual
         │       ├── eventos.service.ts           # Gestão de eventos, inscrições e lista de presenças
-        │       └── presenca-signalr.service.ts  # Conexão SignalR (/hubs/presenca) em tempo real
+        │       ├── presenca-signalr.service.ts  # Conexão SignalR (/hubs/presenca) em tempo real
+        │       └── tema.service.ts              # Alternância Light/Dark Mode com persistência em localStorage
+        ├── shared/
+        │   └── botao-tema.component.ts          # Botão reutilizável de alternância Tema Claro / Tema Escuro
         └── features/
             ├── admin/
             │   └── painel-admin.component.ts    # Gestão de eventos, personalização do totem, PDF e SignalR
@@ -73,6 +76,7 @@ frontend/
 - **`EventosService`**: encapsula listagem de eventos abertos (`GET /api/eventos`) e administrativa (`GET /api/eventos/gerenciar`), criação, atualização (`PUT`), exclusão após encerramento (`DELETE`), início, encerramento, reabertura no prazo (`PATCH /reabrir`), inscrição de participantes, consulta de presenças e download de relatório em PDF (`GET /relatorio-pdf`).
 - **`CheckInService`**: executa check-in facial enviando o frame capturado (`POST /api/eventos/{eventoId}/check-in/facial`) e fallback manual por documento (`POST /api/eventos/{eventoId}/check-in/manual`).
 - **`PresencaSignalRService`**: gerencia a conexão com `/hubs/presenca` com reconexão automática e autenticação JWT via `accessTokenFactory`, entrando/saindo de grupos de evento (`EntrarNoGrupoEvento` / `SairDoGrupoEvento`) e expondo `ultimoCheckInRecebido` e `conectado` como Signals.
+- **`TemaService` e `BotaoTemaComponent`**: oferecem alternância **Light / Dark Mode** na área de trabalho (`/login`, `/participante` e `/admin`), persistindo a preferência em `localStorage` (`olhar_presente_tema`) via `:root[data-tema='escuro']` sem afetar a aparência configurada para o Totem (`/totem/:eventoId`).
 
 ### Segurança HTTP e Rotas (`src/app/core/interceptors/` e `src/app/core/guards/`)
 - **`jwtInterceptor`**: intercepta requisições HTTP e injeta automaticamente o cabeçalho `Authorization: Bearer <token>` quando há sessão ativa.
