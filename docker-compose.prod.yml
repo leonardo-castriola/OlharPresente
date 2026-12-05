@@ -31,6 +31,7 @@ services:
       Https__HabilitarRedirecionamento: "${HTTPS_REDIRECIONAR:-true}"
       ProxyReverso__RedesConfiaveisCsv: "${PROXY_REDES_CONFIAVEIS:-172.16.0.0/12,10.0.0.0/8,192.168.0.0/16}"
       ProxyReverso__ProxiesConfiaveisCsv: "${PROXY_PROXIES_CONFIAVEIS:-}"
+      ProxyReverso__ForwardLimit: "${PROXY_FORWARD_LIMIT:-2}"
     ports:
       - "${API_BIND_IP:-127.0.0.1}:${API_PORT:-5295}:8080"
 
