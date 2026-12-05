@@ -1,0 +1,30 @@
+# Configuração de produção — ignore o override de dev executando:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Todas as variáveis secretas são obrigatórias (fail-fast no Compose e na API).
+# PostgreSQL, Vision Service e pgAdmin NÃO são expostos externamente.
+# Recomenda-se terminar HTTPS/TLS em um reverse proxy (Nginx/Caddy/Traefik/Cloud LB) à frente do frontend/API.
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD com uma senha forte em producao}"
+
+  vision-service:
+    environment:
+      APP_ENV: production
+
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-olhar_presente_db};Username=${POSTGRES_USER:-olhar_admin};Password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD com uma senha forte em producao}"
+      Jwt__ChaveSecreta: "${JWT_CHAVE_SECRETA:?Defina JWT_CHAVE_SECRETA com chave aleatoria de no minimo 32 bytes}"
+      Cors__OrigensPermitidasCsv: "${CORS_ORIGENS_PERMITIDAS:?Defina CORS_ORIGENS_PERMITIDAS (ex. https://app.seudominio.com)}"
+      Database__AplicarMigrationsNoStartup: "${APLICAR_MIGRATIONS_NO_STARTUP:-false}"
+      Https__HabilitarRedirecionamento: "${HTTPS_REDIRECIONAR:-true}"
+    ports:
+      - "${API_BIND_IP:-127.0.0.1}:${API_PORT:-5295}:8080"
+
+  frontend-angular:
+    ports:
+      - "${FRONTEND_BIND_IP:-127.0.0.1}:${FRONTEND_PORT:-4200}:80"

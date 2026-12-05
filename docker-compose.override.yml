@@ -1,0 +1,50 @@
+# Override carregado automaticamente em desenvolvimento local (`docker compose up --build`).
+# Contém credenciais descartáveis, Swagger ativo, portas locais e pgAdmin.
+# NÃO utilize este arquivo em produção — use: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-olhar_senha_segura}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+
+  vision-service:
+    environment:
+      APP_ENV: development
+    ports:
+      - "${VISION_PORT:-8000}:8000"
+
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-olhar_presente_db};Username=${POSTGRES_USER:-olhar_admin};Password=${POSTGRES_PASSWORD:-olhar_senha_segura}
+      Jwt__ChaveSecreta: ${JWT_CHAVE_SECRETA:-ChaveDesenvolvimentoLocalOlharPresente2026NaoUsarEmProducao!}
+      Cors__OrigensPermitidasCsv: ${CORS_ORIGENS_PERMITIDAS:-http://localhost:4200}
+      Database__AplicarMigrationsNoStartup: "true"
+    ports:
+      - "${API_PORT:-5295}:8080"
+
+  frontend-angular:
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: olhar-presente-pgadmin
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@olharpresente.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - olhar-presente-net
+
+volumes:
+  pgadmin_data:

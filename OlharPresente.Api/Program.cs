@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -6,6 +7,7 @@ using OlharPresente.Api.Extensions;
 using OlharPresente.Api.Hubs;
 using OlharPresente.Api.Middlewares;
 using OlharPresente.Application.Interfaces;
+using OlharPresente.Application.Security;
 using OlharPresente.Application.UseCases.Autenticacao;
 using OlharPresente.Application.UseCases.Biometria;
 using OlharPresente.Application.UseCases.CheckIn;
@@ -15,6 +17,19 @@ using OlharPresente.Infrastructure.Persistence.Context;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+var chaveJwt = builder.Configuration["Jwt:ChaveSecreta"];
+var origensCors = ValidadorConfiguracaoSeguranca.ResolverOrigensCors(
+    builder.Configuration.GetSection("Cors:OrigensPermitidas").Get<string[]>(),
+    builder.Configuration["Cors:OrigensPermitidasCsv"] ?? builder.Configuration["CORS_ORIGENS_PERMITIDAS"]);
+
+// Fail-fast: impede inicialização sem segredos válidos ou com valores padrão fora de Development
+ValidadorConfiguracaoSeguranca.Validar(
+    builder.Environment.IsDevelopment(),
+    connectionString,
+    chaveJwt,
+    origensCors);
 
 // Camada de Infraestrutura
 builder.Services.AdicionarInfraestrutura(builder.Configuration);
@@ -35,7 +50,6 @@ builder.Services.AddSignalR();
 builder.Services.AddScoped<INotificadorPresencaTempoReal, NotificadorPresencaSignalR>();
 
 // Autenticação JWT (incluindo suporte via QueryString para o SignalR)
-var chaveJwt = builder.Configuration["Jwt:ChaveSecreta"]!;
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -47,7 +61,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             ValidIssuer = builder.Configuration["Jwt:Emissor"],
             ValidAudience = builder.Configuration["Jwt:Audiencia"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(chaveJwt))
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(chaveJwt!))
         };
 
         options.Events = new JwtBearerEvents
@@ -67,16 +81,24 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
-// CORS para o Frontend Angular
+// CORS parametrizado por ambiente (origens explícitas com credenciais)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("CorsAngular", policy =>
     {
-        policy.WithOrigins("http://localhost:4200")
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
+        if (origensCors.Length > 0)
+        {
+            policy.WithOrigins(origensCors)
+                  .AllowAnyHeader()
+                  .AllowAnyMethod()
+                  .AllowCredentials();
+        }
     });
+});
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
 });
 
 builder.Services.AddControllers();
@@ -100,15 +122,17 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// Aplica migrations automaticamente ao subir o container
-using (var scope = app.Services.CreateScope())
+var aplicarMigrations = builder.Configuration.GetValue<bool>("Database:AplicarMigrationsNoStartup");
+if (aplicarMigrations)
 {
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<OlharPresenteDbContext>();
     await db.Database.MigrateAsync();
 }
 
 await app.InicializarAdministradorInicialAsync();
 
+app.UseForwardedHeaders();
 app.UseMiddleware<TratamentoExcecoesMiddleware>();
 
 if (app.Environment.IsDevelopment())
@@ -116,6 +140,14 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
     app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+}
+else
+{
+    app.UseHsts();
+    if (builder.Configuration.GetValue<bool>("Https:HabilitarRedirecionamento"))
+    {
+        app.UseHttpsRedirection();
+    }
 }
 
 app.UseCors("CorsAngular");
