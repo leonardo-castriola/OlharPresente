@@ -14,11 +14,12 @@ import { BiometriaService } from '../../core/services/biometria.service';
 import { EventosService } from '../../core/services/eventos.service';
 import { TermoConsentimentoBiometriaResponse } from '../../core/models/biometria-checkin.model';
 import { EventoAulaResponse } from '../../core/models/evento.model';
+import { BotaoTemaComponent } from '../../shared/botao-tema.component';
 
 @Component({
   selector: 'app-portal-participante',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe],
+  imports: [CommonModule, FormsModule, DatePipe, BotaoTemaComponent],
   template: `
     <div class="pagina-container">
       <header class="topo">
@@ -26,7 +27,10 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
           <h2>OlharPresente — Portal do Participante</h2>
           <span>Olá, <strong>{{ authService.usuarioAtual()?.nomeCompleto }}</strong></span>
         </div>
-        <button type="button" class="btn-sair" (click)="authService.logout()">Sair</button>
+        <div class="acoes-topo">
+          <app-botao-tema />
+          <button type="button" class="btn-sair" (click)="authService.logout()">Sair</button>
+        </div>
       </header>
 
       @if (feedbackGlobal(); as feedback) {
