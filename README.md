@@ -119,25 +119,30 @@ OlharPresente/
     └── src/
         ├── environments/
         │   └── environment.ts
-        ├── app/
-        │   ├── app.config.ts
-        │   ├── app.routes.ts
-        │   └── app.ts / app.html / app.scss / app.spec.ts
-        └── core/
-            ├── guards/
-            │   └── auth.guard.ts
-            ├── interceptors/
-            │   └── jwt.interceptor.ts
-            ├── models/
-            │   ├── auth.model.ts
-            │   ├── biometria-checkin.model.ts
-            │   └── evento.model.ts
-            └── services/
-                ├── auth.service.ts
-                ├── biometria.service.ts
-                ├── checkin.service.ts
-                ├── eventos.service.ts
-                └── presenca-signalr.service.ts
+        └── app/
+            ├── app.config.ts
+            ├── app.routes.ts
+            ├── app.ts / app.html / app.scss / app.spec.ts
+            ├── core/
+            │   ├── guards/
+            │   │   └── auth.guard.ts
+            │   ├── interceptors/
+            │   │   └── jwt.interceptor.ts
+            │   ├── models/
+            │   │   ├── auth.model.ts
+            │   │   ├── biometria-checkin.model.ts
+            │   │   └── evento.model.ts
+            │   └── services/
+            │       ├── auth.service.ts
+            │       ├── biometria.service.ts
+            │       ├── checkin.service.ts
+            │       ├── eventos.service.ts
+            │       └── presenca-signalr.service.ts
+            └── features/
+                ├── autenticacao/
+                │   └── autenticacao.component.ts
+                └── participante/
+                    └── portal-participante.component.ts
 ```
 
 ### Dependências entre Projetos e Serviços
@@ -305,7 +310,7 @@ Serviço stateless em **Python 3.11 + FastAPI** responsável por detectar rostos
 
 Aplicação SPA em **Angular 22** (`olhar-presente-web`) estruturada com componentes *standalone*, **Signals**, **RxJS** e **`@microsoft/signalr`** para consumo da API REST e atualização de check-ins em tempo real (veja também [`frontend/README.md`](frontend/README.md)).
 
-### Camada Core (`frontend/src/core/`)
+### Camada Core (`frontend/src/app/core/`)
 
 - **Modelos (`models/`)**: contratos tipados alinhados aos DTOs da API (`auth.model.ts`, `evento.model.ts` e `biometria-checkin.model.ts`).
 - **Serviços (`services/`)**:
@@ -317,6 +322,11 @@ Aplicação SPA em **Angular 22** (`olhar-presente-web`) estruturada com compone
 - **Segurança (`interceptors/` e `guards/`)**:
   - **`jwtInterceptor`**: anexa automaticamente o header `Authorization: Bearer <token>` nas requisições HTTP (registrado em `app.config.ts`).
   - **`authGuard` e `adminGuard`**: protegem rotas autenticadas e rotas restritas ao perfil `Administrador`.
+
+### Funcionalidades (`frontend/src/app/features/`)
+
+- **`AutenticacaoComponent`**: tela de login e cadastro com formulários reativos, seleção de perfil (`Participante` / `Administrador`) e redirecionamento automático conforme o perfil autenticado.
+- **`PortalParticipanteComponent`**: portal do participante com captura facial via webcam (`getUserMedia` + `<canvas>`), consentimento **LGPD**, cadastro/revogação biométrica, listagem de eventos abertos e inscrição.
 
 ---
 
@@ -415,6 +425,7 @@ cd frontend && npm test
 - [x] Endpoints REST, SignalR (`/hubs/presenca`), middleware global de exceções, autenticação JWT e Swagger na camada `Api`
 - [x] Microserviço `vision-service` (Python + FastAPI + InsightFace `buffalo_s`) e orquestração completa via `docker-compose.yml`
 - [x] Testes unitários dos casos de uso críticos (`CadastrarBiometriaUseCase` e `RealizarCheckInFacialUseCase` com xUnit + NSubstitute)
-- [x] Estrutura inicial do frontend Angular 22 e camada `core/` (models, services REST, SignalR, `jwtInterceptor` e guards de rota)
-- [ ] Telas e rotas do frontend web (login, painel do participante/biometria, painel administrativo e totem de check-in facial)
+- [x] Estrutura inicial do frontend Angular 22 e camada `app/core/` (models, services REST, SignalR, `jwtInterceptor` e guards de rota)
+- [x] Telas de autenticação (`AutenticacaoComponent`) e portal do participante com captura biométrica via webcam e inscrição em eventos (`PortalParticipanteComponent`)
+- [ ] Painel administrativo, totem de check-in facial e configuração das rotas em `app.routes.ts`
 - [ ] Expansão da cobertura de testes unitários para demais casos de uso, entidades de domínio e frontend
