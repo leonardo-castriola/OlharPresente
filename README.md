@@ -20,6 +20,7 @@ OlharPresente/
 │   └── GOVERNANCA_BIOMETRIA_LGPD.md # Documentação operacional de ciclo de vida, retenção e auditoria LGPD
 ├── OlharPresente.Domain/            # Entidades, enums, interfaces, exceções e regras de negócio
 │   ├── Entities/
+│   │   ├── AuditoriaAlteracaoPerfil.cs
 │   │   ├── AuditoriaConsentimentoBiometrico.cs
 │   │   ├── BiometriaFacial.cs
 │   │   ├── EventoAula.cs
@@ -33,6 +34,7 @@ OlharPresente/
 │   │   ├── EnumStatusEvento.cs
 │   │   └── EnumStatusInscricao.cs
 │   ├── Interfaces/
+│   │   ├── IAuditoriaAlteracaoPerfilRepositorio.cs
 │   │   ├── IAuditoriaConsentimentoRepositorio.cs
 │   │   ├── IBiometriaFacialRepositorio.cs
 │   │   ├── IEventoAulaRepositorio.cs
@@ -83,6 +85,7 @@ OlharPresente/
 │   │   └── DependencyInjection.cs
 │   ├── Persistence/
 │   │   ├── Configurations/
+│   │   │   ├── AuditoriaAlteracaoPerfilConfiguration.cs
 │   │   │   ├── AuditoriaConsentimentoBiometricoConfiguration.cs
 │   │   │   ├── BiometriaFacialConfiguration.cs
 │   │   │   ├── EventoAulaConfiguration.cs
@@ -95,8 +98,10 @@ OlharPresente/
 │   │   ├── Migrations/
 │   │   │   ├── 20261204170339_InitialCreate.cs
 │   │   │   ├── 20261205103106_AdicionarApresentadorEvento.cs
-│   │   │   └── 20261205222918_AdicionarGovernancaBiometriaLgpd.cs
+│   │   │   ├── 20261205222918_AdicionarGovernancaBiometriaLgpd.cs
+│   │   │   └── 20261205231448_AdicionarAuditoriaAlteracaoPerfil.cs
 │   │   └── Repositories/
+│   │       ├── AuditoriaAlteracaoPerfilRepositorio.cs
 │   │       ├── AuditoriaConsentimentoRepositorio.cs
 │   │       ├── BiometriaFacialRepositorio.cs
 │   │       ├── EventoAulaRepositorio.cs
@@ -130,6 +135,10 @@ OlharPresente/
 │   ├── Program.cs
 │   ├── appsettings.json
 │   └── appsettings.Development.json
+├── OlharPresente.TestesIntegracao/  # Testes E2E HTTP contra PostgreSQL/pgvector (concorrência + segurança)
+│   ├── Infraestrutura/
+│   │   └── OlharPresenteWebAppFactory.cs
+│   └── FluxosSegurancaEConcorrenciaTests.cs
 ├── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + NSubstitute + Coverlet)
 │   ├── Domain/
 │   │   └── EventoAulaTests.cs
@@ -320,8 +329,9 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 | --- | --- | --- | --- |
 | **Autenticação** | `POST /api/autenticacao/registrar` | Público | Cadastra novo usuário sempre com perfil `Participante` e retorna token JWT. |
 | **Autenticação** | `POST /api/autenticacao/login` | Público | Autentica usuário existente e retorna token JWT. |
-| **Usuários** | `PATCH /api/usuarios/{usuarioId}/perfil` | `Administrador` | Altera/promove o perfil de um usuário com registro de auditoria estruturado. |
+| **Usuários** | `PATCH /api/usuarios/{usuarioId}/perfil` | `Administrador` | Altera/promove o perfil de um usuário com registro de auditoria persistente (`auditoria_alteracao_perfil`) e log estruturado. |
 | **Biometria** | `GET /api/biometria/termo-atual` | Autenticado | Retorna versão do termo LGPD vigente, finalidade detalhada, prazo de retenção e avisos de descarte/revogação. |
+| **Biometria** | `GET /api/biometria/minha-auditoria` | Autenticado | Retorna a trilha de auditoria LGPD (`Concedido`, `Atualizado`, `Revogado`, `DescartadoPorRetencao`) do próprio titular autenticado, sem vetores ou fotos. |
 | **Biometria** | `POST /api/biometria` | Autenticado | Cadastra ou atualiza biometria facial (`multipart/form-data`: `consentimentoLgpdAceito` e `imagem`). |
 | **Biometria** | `DELETE /api/biometria` | Autenticado | Revoga e remove fisicamente a biometria facial do usuário autenticado, preservando a auditoria LGPD. |
 | **Eventos** | `GET /api/eventos` | Autenticado | Lista eventos/aulas abertos (`Agendado` e `EmAndamento`) para o Portal do Participante. |
@@ -407,6 +417,12 @@ Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os princ
 - **`ConfiguracaoProxyReversoTests`** (4 cenários): parsing e fail-fast para IPs (`ProxiesConfiaveisCsv`) e redes CIDR (`RedesConfiaveisCsv`) usadas em `ForwardedHeaders`.
 - **`ValidadorImagemUploadTests`** (12 cenários): imagem vazia, payload acima de 5 MB (`PayloadMuitoGrandeException`), MIME não permitido, texto disfarçado de JPEG, divergência entre *magic bytes* e `Content-Type`, além da aceitação e rebobinamento do stream para JPEG, PNG e WebP válidos.
 - **`vision-service/tests/test_validacao_e_limites.py`** (9 cenários em `pytest`): bloqueio pré-decodificação de *decompression bomb* e imagem abaixo do mínimo, redimensionamento acima de `1280 px`, HTTP `413` por tamanho, HTTP `400` por *magic bytes*/MIME/vazio, HTTP `504` por timeout de inferência, HTTP `503` por saturação de concorrência e sucesso `200` com PNG válido.
+- **`OlharPresente.TestesIntegracao` (`FluxosSegurancaEConcorrenciaTests`)** (5 cenários E2E contra PostgreSQL + `pgvector`):
+  - Cadastro público tentando `"perfil": 1` cria `Participante` e recebe `403 Forbidden` em rotas administrativas.
+  - Promoção por `Administrador` atualiza o perfil e persiste registro em `auditoria_alteracao_perfil`.
+  - Ciclo biométrico completo (`GET /termo-atual`, rejeição de JPEG falso com `422`, cadastro, revogação física e verificação de `GET /minha-auditoria` com `Concedido` + `Revogado`).
+  - **8 requisições simultâneas** de check-in manual contra a constraint única `IX_registros_presenca_inscricao_id`: todas respondem `200 OK` (`1` nova + `7` idempotentes), `1` linha no PostgreSQL e `1` notificação SignalR.
+  - **6 requisições simultâneas** de check-in facial (`multipart/form-data` + busca vetorial `pgvector`): todas respondem `200 OK` (`1` nova + `5` idempotentes), `1` linha no PostgreSQL e `1` notificação SignalR.
 
 ---
 
