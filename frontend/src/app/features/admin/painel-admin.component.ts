@@ -1,0 +1,542 @@
+import {
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  effect,
+  inject,
+  signal,
+  viewChild
+} from '@angular/core';
+import { CommonModule, DatePipe } from '@angular/common';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AuthService } from '../../core/services/auth.service';
+import { EventosService } from '../../core/services/eventos.service';
+import { CheckInService } from '../../core/services/checkin.service';
+import { PresencaSignalRService } from '../../core/services/presenca-signalr.service';
+import {
+  EnumStatusEvento,
+  EventoAulaResponse,
+  InscritoPresencaDto
+} from '../../core/models/evento.model';
+import { CheckInResponse } from '../../core/models/biometria-checkin.model';
+
+@Component({
+  selector: 'app-painel-admin',
+  standalone: true,
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, DatePipe],
+  template: `
+    <div class="admin-container">
+      <header class="topo">
+        <div>
+          <h2>OlharPresente — Painel do Administrador</h2>
+          <span>Organizador: <strong>{{ authService.usuarioAtual()?.nomeCompleto }}</strong></span>
+        </div>
+        <button type="button" class="btn-sair" (click)="authService.logout()">Sair</button>
+      </header>
+
+      @if (mensagemErro()) {
+        <div class="banner-erro">{{ mensagemErro() }}</div>
+      }
+
+      <div class="grade-admin">
+        <!-- COLUNA ESQUERDA: CRIAR EVENTO E LISTAR -->
+        <section class="coluna-eventos">
+          <div class="card">
+            <h3>Novo Evento ou Aula</h3>
+            <form [formGroup]="formEvento" (ngSubmit)="criarEvento()" class="formulario">
+              <label>
+                Título
+                <input type="text" formControlName="titulo" placeholder="Ex: Workshop .NET 10" />
+              </label>
+
+              <label>
+                Local
+                <input type="text" formControlName="local" placeholder="Ex: Sala 04 / Auditório" />
+              </label>
+
+              <label>
+                Descrição
+                <input type="text" formControlName="descricao" placeholder="Resumo da aula" />
+              </label>
+
+              <div class="linha-dupla">
+                <label>
+                  Início
+                  <input type="datetime-local" formControlName="dataHoraInicio" />
+                </label>
+                <label>
+                  Término
+                  <input type="datetime-local" formControlName="dataHoraFim" />
+                </label>
+              </div>
+
+              <div class="linha-tripla">
+                <label>
+                  Tol. Antes (min)
+                  <input type="number" formControlName="toleranciaMinutosAntes" />
+                </label>
+                <label>
+                  Tol. Depois (min)
+                  <input type="number" formControlName="toleranciaMinutosDepois" />
+                </label>
+                <label>
+                  Vagas
+                  <input type="number" formControlName="capacidadeMaxima" />
+                </label>
+              </div>
+
+              <button type="submit" class="btn-primario" [disabled]="formEvento.invalid || salvandoEvento()">
+                {{ salvandoEvento() ? 'Criando...' : 'Cadastrar Evento' }}
+              </button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>Eventos Cadastrados</h3>
+            @if (eventos().length === 0) {
+              <p class="vazio">Nenhum evento ativo.</p>
+            } @else {
+              <div class="lista-eventos">
+                @for (ev of eventos(); track ev.id) {
+                  <div
+                    class="item-evento"
+                    [class.selecionado]="eventoSelecionado()?.id === ev.id"
+                    (click)="selecionarEvento(ev)">
+                    <div>
+                      <strong>{{ ev.titulo }}</strong>
+                      <p class="meta">{{ ev.dataHoraInicio | date: 'dd/MM HH:mm' }} • {{ ev.local }}</p>
+                      <span class="status-badge" [attr.data-status]="ev.status">
+                        {{ obterNomeStatus(ev.status) }}
+                      </span>
+                    </div>
+
+                    <div class="acoes-status" (click)="$event.stopPropagation()">
+                      @if (ev.status === EnumStatusEvento.Agendado) {
+                        <button type="button" class="btn-iniciar" (click)="iniciarEvento(ev)">
+                          Abrir Portaria
+                        </button>
+                      }
+                      @if (ev.status === EnumStatusEvento.EmAndamento) {
+                        <button type="button" class="btn-encerrar" (click)="encerrarEvento(ev)">
+                          Encerrar
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- COLUNA DIREITA: MODO TOTEM + LISTA DE PRESENÇA EM TEMPO REAL -->
+        <section class="coluna-operacao">
+          @if (eventoSelecionado(); as evento) {
+            <div class="card">
+              <div class="topo-operacao">
+                <div>
+                  <h3>Portaria & Totem: {{ evento.titulo }}</h3>
+                  <span class="signalr-status" [class.online]="signalRService.conectado()">
+                    {{ signalRService.conectado() ? '● Tempo Real Conectado' : '○ Desconectado' }}
+                  </span>
+                </div>
+              </div>
+
+              @if (evento.status !== EnumStatusEvento.EmAndamento) {
+                <div class="aviso-portaria">
+                  Clique em <strong>Abrir Portaria</strong> neste evento para liberar o check-in facial e manual.
+                </div>
+              } @else {
+                <div class="grade-totem">
+                  <!-- CÂMERA DO TOTEM -->
+                  <div class="box-camera">
+                    <video #videoTotem autoplay playsinline [hidden]="!cameraTotemAtiva()"></video>
+                    <canvas #canvasTotem hidden></canvas>
+
+                    @if (!cameraTotemAtiva()) {
+                      <div class="placeholder-totem">
+                        <button type="button" class="btn-primario" (click)="ligarCameraTotem()">
+                          Ligar Câmera do Totem
+                        </button>
+                      </div>
+                    } @else {
+                      <div class="controles-totem">
+                        <button
+                          type="button"
+                          class="btn-capturar"
+                          [disabled]="validandoRosto()"
+                          (click)="capturarEValidarRosto()">
+                          {{ validandoRosto() ? 'Identificando...' : 'Validar Rosto Agora' }}
+                        </button>
+                        <button type="button" class="btn-secundario" (click)="desligarCameraTotem()">
+                          Desligar
+                        </button>
+                      </div>
+                    }
+                  </div>
+
+                  <!-- FEEDBACK DO CHECK-IN E FALLBACK MANUAL -->
+                  <div class="box-fallback">
+                    @if (ultimoResultadoCheckIn(); as resultado) {
+                      <div [class]="resultado.jaEstavaRegistrado ? 'card-aviso' : 'card-confirmado'">
+                        <strong>{{ resultado.mensagem }}</strong>
+                        @if (resultado.nivelConfianca) {
+                          <p>Similaridade: {{ (resultado.nivelConfianca * 100).toFixed(1) }}%</p>
+                        }
+                      </div>
+                    }
+
+                    <div class="fallback-form">
+                      <h4>Check-in Manual (Fallback)</h4>
+                      <p class="meta">Use caso a câmera falhe ou o aluno não tenha biometria.</p>
+                      <div class="linha-fallback">
+                        <input
+                          type="text"
+                          [(ngModel)]="documentoFallback"
+                          placeholder="CPF ou Matrícula" />
+                        <button
+                          type="button"
+                          class="btn-secundario"
+                          [disabled]="!documentoFallback.trim()"
+                          (click)="executarFallbackManual()">
+                          Confirmar
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <!-- LISTA DE INSCRITOS E PRESENTES -->
+            <div class="card">
+              <div class="topo-operacao">
+                <h3>Lista de Presença ({{ totalPresentes() }} / {{ inscritos().length }} presentes)</h3>
+                <button type="button" class="btn-link" (click)="carregarPresencas(evento.id)">
+                  Recarregar
+                </button>
+              </div>
+
+              @if (inscritos().length === 0) {
+                <p class="vazio">Nenhum participante inscrito neste evento ainda.</p>
+              } @else {
+                <table class="tabela-presenca">
+                  <thead>
+                    <tr>
+                      <th>Participante</th>
+                      <th>Documento</th>
+                      <th>Status</th>
+                      <th>Método</th>
+                      <th>Horário</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (item of inscritos(); track item.inscricaoId) {
+                      <tr [class.linha-presente]="item.presente">
+                        <td><strong>{{ item.nomeCompleto }}</strong></td>
+                        <td>{{ item.documento }}</td>
+                        <td>
+                          <span [class]="item.presente ? 'tag-presente' : 'tag-ausente'">
+                            {{ item.presente ? 'Presente' : 'Aguardando' }}
+                          </span>
+                        </td>
+                        <td>{{ item.metodoCheckIn ?? '-' }}</td>
+                        <td>{{ item.dataHoraCheckIn ? (item.dataHoraCheckIn | date: 'HH:mm:ss') : '-' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              }
+            </div>
+          } @else {
+            <div class="card vazio-selecao">
+              <p>Selecione um evento à esquerda para abrir o terminal de portaria e acompanhar as presenças.</p>
+            </div>
+          }
+        </section>
+      </div>
+    </div>
+  `,
+  styles: [`
+    .admin-container { max-width: 1280px; margin: 0 auto; padding: 1.5rem; font-family: system-ui, sans-serif; color: #1e293b; }
+    .topo { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid #e2e8f0; margin-bottom: 1.5rem; }
+    .topo h2 { margin: 0 0 0.25rem; color: #0f172a; }
+    .grade-admin { display: grid; grid-template-columns: 380px 1fr; gap: 1.5rem; align-items: start; }
+    @media (max-width: 980px) { .grade-admin { grid-template-columns: 1fr; } }
+    .coluna-eventos, .coluna-operacao { display: flex; flex-direction: column; gap: 1.5rem; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .card h3 { margin-top: 0; font-size: 1.1rem; color: #0f172a; }
+    .formulario { display: flex; flex-direction: column; gap: 0.75rem; }
+    label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 600; color: #475569; }
+    input { padding: 0.55rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.875rem; }
+    .linha-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    .linha-tripla { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; }
+    .btn-primario { background: #2563eb; color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    .btn-primario:disabled { background: #94a3b8; cursor: not-allowed; }
+    .btn-secundario { background: #334155; color: #fff; border: none; padding: 0.55rem 0.9rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    .btn-sair { background: transparent; border: 1px solid #cbd5e1; padding: 0.45rem 0.9rem; border-radius: 6px; cursor: pointer; }
+    .btn-link { background: none; border: none; color: #2563eb; font-weight: 600; cursor: pointer; }
+    .lista-eventos { display: flex; flex-direction: column; gap: 0.65rem; }
+    .item-evento { display: flex; justify-content: space-between; align-items: center; padding: 0.85rem; border: 1px solid #e2e8f0; border-radius: 8px; cursor: pointer; transition: 0.15s; }
+    .item-evento.selecionado { border-color: #2563eb; background: #eff6ff; }
+    .meta { margin: 0.2rem 0; font-size: 0.78rem; color: #64748b; }
+    .status-badge { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 4px; background: #e2e8f0; color: #334155; }
+    .status-badge[data-status="2"] { background: #dcfce7; color: #166534; }
+    .btn-iniciar { background: #16a34a; color: #fff; border: none; padding: 0.4rem 0.65rem; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+    .btn-encerrar { background: #dc2626; color: #fff; border: none; padding: 0.4rem 0.65rem; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+    .topo-operacao { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .signalr-status { font-size: 0.78rem; font-weight: 600; color: #94a3b8; }
+    .signalr-status.online { color: #16a34a; }
+    .grade-totem { display: grid; grid-template-columns: 1.1fr 1fr; gap: 1.25rem; }
+    @media (max-width: 720px) { .grade-totem { grid-template-columns: 1fr; } }
+    .box-camera { background: #0f172a; border-radius: 8px; overflow: hidden; min-height: 240px; display: flex; flex-direction: column; justify-content: center; }
+    video { width: 100%; height: 240px; object-fit: cover; transform: scaleX(-1); }
+    .placeholder-totem { display: flex; justify-content: center; align-items: center; height: 240px; }
+    .controles-totem { display: flex; gap: 0.5rem; padding: 0.65rem; background: #1e293b; }
+    .btn-capturar { flex: 1; background: #16a34a; color: #fff; border: none; padding: 0.6rem; border-radius: 6px; font-weight: 700; cursor: pointer; }
+    .card-confirmado { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; padding: 0.85rem; border-radius: 8px; margin-bottom: 1rem; }
+    .card-aviso { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; padding: 0.85rem; border-radius: 8px; margin-bottom: 1rem; }
+    .fallback-form { background: #f8fafc; padding: 0.85rem; border-radius: 8px; border: 1px solid #e2e8f0; }
+    .fallback-form h4 { margin: 0 0 0.25rem; font-size: 0.9rem; }
+    .linha-fallback { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+    .linha-fallback input { flex: 1; }
+    .tabela-presenca { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .tabela-presenca th, .tabela-presenca td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid #e2e8f0; }
+    .linha-presente { background: #f0fdf4; }
+    .tag-presente { background: #dcfce7; color: #166534; font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; }
+    .tag-ausente { background: #f1f5f9; color: #64748b; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; }
+    .banner-erro { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 0.85rem; border-radius: 8px; margin-bottom: 1rem; }
+    .aviso-portaria { background: #eff6ff; color: #1e40af; padding: 1rem; border-radius: 8px; font-size: 0.9rem; }
+  `]
+})
+export class PainelAdminComponent implements OnInit, OnDestroy {
+  readonly authService = inject(AuthService);
+  readonly signalRService = inject(PresencaSignalRService);
+  private readonly eventosService = inject(EventosService);
+  private readonly checkInService = inject(CheckInService);
+  private readonly fb = inject(FormBuilder);
+
+  private readonly videoRef = viewChild<ElementRef<HTMLVideoElement>>('videoTotem');
+  private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvasTotem');
+  private mediaStream: MediaStream | null = null;
+
+  protected readonly EnumStatusEvento = EnumStatusEvento;
+  readonly eventos = signal<EventoAulaResponse[]>([]);
+  readonly eventoSelecionado = signal<EventoAulaResponse | null>(null);
+  readonly inscritos = signal<InscritoPresencaDto[]>([]);
+  readonly salvandoEvento = signal(false);
+  readonly cameraTotemAtiva = signal(false);
+  readonly validandoRosto = signal(false);
+  readonly ultimoResultadoCheckIn = signal<CheckInResponse | null>(null);
+  readonly mensagemErro = signal<string | null>(null);
+
+  documentoFallback = '';
+
+  readonly formEvento = this.fb.nonNullable.group({
+    titulo: ['', Validators.required],
+    local: ['', Validators.required],
+    descricao: [''],
+    dataHoraInicio: ['', Validators.required],
+    dataHoraFim: ['', Validators.required],
+    toleranciaMinutosAntes: [15, [Validators.required, Validators.min(0)]],
+    toleranciaMinutosDepois: [30, [Validators.required, Validators.min(0)]],
+    capacidadeMaxima: [40, [Validators.required, Validators.min(1)]]
+  });
+
+  constructor() {
+    // Atualiza a lista de presença automaticamente quando o SignalR recebe um check-in
+    effect(() => {
+      const notificacao = this.signalRService.ultimoCheckInRecebido();
+      const eventoAtual = this.eventoSelecionado();
+      if (notificacao && eventoAtual && notificacao.eventoAulaId === eventoAtual.id) {
+        this.carregarPresencas(eventoAtual.id);
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    this.carregarEventos();
+  }
+
+  async ngOnDestroy(): Promise<void> {
+    this.desligarCameraTotem();
+    const atual = this.eventoSelecionado();
+    if (atual) {
+      await this.signalRService.sairEDesconectar(atual.id);
+    }
+  }
+
+  totalPresentes(): number {
+    return this.inscritos().filter((i) => i.presente).length;
+  }
+
+  obterNomeStatus(status: EnumStatusEvento): string {
+    const mapa: Record<EnumStatusEvento, string> = {
+      [EnumStatusEvento.Agendado]: 'Agendado',
+      [EnumStatusEvento.EmAndamento]: 'Portaria Aberta',
+      [EnumStatusEvento.Encerrado]: 'Encerrado',
+      [EnumStatusEvento.Cancelado]: 'Cancelado'
+    };
+    return mapa[status];
+  }
+
+  carregarEventos(): void {
+    this.eventosService.listarAbertos().subscribe({
+      next: (lista) => this.eventos.set(lista)
+    });
+  }
+
+  criarEvento(): void {
+    if (this.formEvento.invalid) return;
+    this.salvandoEvento.set(true);
+    this.mensagemErro.set(null);
+
+    const bruto = this.formEvento.getRawValue();
+    const payload = {
+      ...bruto,
+      dataHoraInicio: new Date(bruto.dataHoraInicio).toISOString(),
+      dataHoraFim: new Date(bruto.dataHoraFim).toISOString()
+    };
+
+    this.eventosService.criar(payload).subscribe({
+      next: (novo) => {
+        this.salvandoEvento.set(false);
+        this.formEvento.reset({
+          toleranciaMinutosAntes: 15,
+          toleranciaMinutosDepois: 30,
+          capacidadeMaxima: 40
+        });
+        this.carregarEventos();
+        this.selecionarEvento(novo);
+      },
+      error: (err) => {
+        this.salvandoEvento.set(false);
+        this.mensagemErro.set(err.error?.erro ?? 'Erro ao criar evento.');
+      }
+    });
+  }
+
+  async selecionarEvento(evento: EventoAulaResponse): Promise<void> {
+    const anterior = this.eventoSelecionado();
+    if (anterior && anterior.id !== evento.id) {
+      await this.signalRService.sairEDesconectar(anterior.id);
+    }
+
+    this.eventoSelecionado.set(evento);
+    this.ultimoResultadoCheckIn.set(null);
+    this.carregarPresencas(evento.id);
+    await this.signalRService.conectarEEntrarNoEvento(evento.id);
+  }
+
+  iniciarEvento(evento: EventoAulaResponse): void {
+    this.eventosService.iniciar(evento.id).subscribe({
+      next: () => {
+        this.carregarEventos();
+        if (this.eventoSelecionado()?.id === evento.id) {
+          this.eventoSelecionado.set({ ...evento, status: EnumStatusEvento.EmAndamento });
+        }
+      },
+      error: (err) => this.mensagemErro.set(err.error?.erro ?? 'Erro ao abrir portaria.')
+    });
+  }
+
+  encerrarEvento(evento: EventoAulaResponse): void {
+    this.eventosService.encerrar(evento.id).subscribe({
+      next: () => {
+        this.desligarCameraTotem();
+        this.carregarEventos();
+        if (this.eventoSelecionado()?.id === evento.id) {
+          this.eventoSelecionado.set({ ...evento, status: EnumStatusEvento.Encerrado });
+        }
+      },
+      error: (err) => this.mensagemErro.set(err.error?.erro ?? 'Erro ao encerrar evento.')
+    });
+  }
+
+  carregarPresencas(eventoId: string): void {
+    this.eventosService.obterDetalhesPresenca(eventoId).subscribe({
+      next: (lista) => this.inscritos.set(lista)
+    });
+  }
+
+  async ligarCameraTotem(): Promise<void> {
+    this.mensagemErro.set(null);
+    try {
+      this.mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { width: 640, height: 480, facingMode: 'user' },
+        audio: false
+      });
+      const video = this.videoRef()?.nativeElement;
+      if (video) {
+        video.srcObject = this.mediaStream;
+        this.cameraTotemAtiva.set(true);
+      }
+    } catch {
+      this.mensagemErro.set('Não foi possível ativar a câmera do totem.');
+    }
+  }
+
+  desligarCameraTotem(): void {
+    if (this.mediaStream) {
+      this.mediaStream.getTracks().forEach((t) => t.stop());
+      this.mediaStream = null;
+    }
+    this.cameraTotemAtiva.set(false);
+  }
+
+  capturarEValidarRosto(): void {
+    const evento = this.eventoSelecionado();
+    const video = this.videoRef()?.nativeElement;
+    const canvas = this.canvasRef()?.nativeElement;
+    if (!evento || !video || !canvas) return;
+
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        this.validandoRosto.set(true);
+        this.mensagemErro.set(null);
+
+        this.checkInService.checkInFacial(evento.id, blob).subscribe({
+          next: (res) => {
+            this.validandoRosto.set(false);
+            this.ultimoResultadoCheckIn.set(res);
+            this.carregarPresencas(evento.id);
+          },
+          error: (err) => {
+            this.validandoRosto.set(false);
+            this.mensagemErro.set(err.error?.erro ?? 'Rosto não reconhecido.');
+          }
+        });
+      },
+      'image/jpeg',
+      0.92
+    );
+  }
+
+  executarFallbackManual(): void {
+    const evento = this.eventoSelecionado();
+    if (!evento || !this.documentoFallback.trim()) return;
+
+    this.mensagemErro.set(null);
+    this.checkInService
+      .checkInManual(evento.id, { documentoParticipante: this.documentoFallback.trim() })
+      .subscribe({
+        next: (res) => {
+          this.ultimoResultadoCheckIn.set(res);
+          this.documentoFallback = '';
+          this.carregarPresencas(evento.id);
+        },
+        error: (err) => {
+          this.mensagemErro.set(err.error?.erro ?? 'Falha no check-in manual.');
+        }
+      });
+  }
+}
