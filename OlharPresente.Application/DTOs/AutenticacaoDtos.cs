@@ -6,7 +6,15 @@ public record RegistrarUsuarioRequest(
     string NomeCompleto,
     string Email,
     string Documento,
-    string Senha,
+    string Senha);
+
+public record AlterarPerfilUsuarioRequest(
+    EnumPerfilUsuario NovoPerfil);
+
+public record UsuarioPerfilResponse(
+    Guid UsuarioId,
+    string NomeCompleto,
+    string Email,
     EnumPerfilUsuario Perfil);
 
 public record LoginRequest(

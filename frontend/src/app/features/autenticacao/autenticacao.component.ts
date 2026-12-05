@@ -95,14 +95,6 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
             </label>
 
             <label>
-              Perfil de Acesso
-              <select formControlName="perfil">
-                <option [ngValue]="EnumPerfilUsuario.Participante">Participante / Aluno</option>
-                <option [ngValue]="EnumPerfilUsuario.Administrador">Administrador / Organizador</option>
-              </select>
-            </label>
-
-            <label>
               Senha (mínimo 6 caracteres)
               <div class="campo-senha">
                 <input
@@ -263,7 +255,6 @@ export class AutenticacaoComponent {
     nomeCompleto: ['', [Validators.required, Validators.minLength(3)]],
     email: ['', [Validators.required, Validators.email]],
     documento: ['', [Validators.required, Validators.minLength(5)]],
-    perfil: [EnumPerfilUsuario.Participante, [Validators.required]],
     senha: ['', [Validators.required, Validators.minLength(6)]]
   });
 

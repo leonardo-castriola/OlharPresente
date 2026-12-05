@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using OlharPresente.Api.Extensions;
 using OlharPresente.Api.Hubs;
 using OlharPresente.Api.Middlewares;
 using OlharPresente.Application.Interfaces;
@@ -20,6 +21,7 @@ builder.Services.AdicionarInfraestrutura(builder.Configuration);
 
 // Casos de Uso (Application)
 builder.Services.AddScoped<RegistrarUsuarioUseCase>();
+builder.Services.AddScoped<AlterarPerfilUsuarioUseCase>();
 builder.Services.AddScoped<LoginUseCase>();
 builder.Services.AddScoped<CadastrarBiometriaUseCase>();
 builder.Services.AddScoped<RevogarBiometriaUseCase>();
@@ -104,6 +106,8 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<OlharPresenteDbContext>();
     await db.Database.MigrateAsync();
 }
+
+await app.InicializarAdministradorInicialAsync();
 
 app.UseMiddleware<TratamentoExcecoesMiddleware>();
 

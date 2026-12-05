@@ -43,4 +43,15 @@ public class Usuario
         Ativo = true;
         CriadoEm = DateTime.UtcNow;
     }
+
+    public void AlterarPerfil(EnumPerfilUsuario novoPerfil)
+    {
+        if (!Enum.IsDefined(novoPerfil))
+            throw new RegraNegocioException("Perfil de usuário inválido.");
+
+        if (!Ativo && novoPerfil == EnumPerfilUsuario.Administrador)
+            throw new RegraNegocioException("Não é possível promover um usuário inativo para Administrador.");
+
+        Perfil = novoPerfil;
+    }
 }

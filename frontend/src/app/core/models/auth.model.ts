@@ -8,7 +8,6 @@ export interface RegistrarUsuarioRequest {
   email: string;
   documento: string;
   senha: string;
-  perfil: EnumPerfilUsuario;
 }
 
 export interface LoginRequest {
