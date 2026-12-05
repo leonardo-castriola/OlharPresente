@@ -15,7 +15,12 @@ frontend/
 ├── package.json
 ├── tsconfig.json
 ├── public/
-│   └── favicon.ico
+│   ├── favicon.ico
+│   ├── manifest.webmanifest                     # Manifesto PWA (`display: standalone`) para tablets/totem
+│   ├── sw.js                                    # Service Worker estrito (cacheia apenas ícones/manifesto; nunca `/api/` ou `/hubs/`)
+│   └── icons/
+│       ├── icon-192.png
+│       └── icon-512.png
 └── src/
     ├── index.html
     ├── main.ts
@@ -111,6 +116,8 @@ O projeto separa desenvolvimento local e produção/Docker via `fileReplacements
   ```
 
 > No container Nginx ([`nginx.conf`](nginx.conf)), as rotas `/api/` e `/hubs/` (com suporte a WebSockets/SignalR) são encaminhadas internamente para `http://api:8080`, preservando `X-Forwarded-Proto` e eliminando qualquer referência fixa a `localhost:5295` no bundle de produção.
+>
+> **PWA / Quiosque:** a aplicação inclui [`manifest.webmanifest`](public/manifest.webmanifest), ícones (`192×192` e `512×512`), botão **Tela Cheia** no Totem e Service Worker minimalista ([`sw.js`](public/sw.js), registrado apenas em produção) que **nunca** armazena em cache `/api/`, `/hubs/`, sessão, listas de presença ou biometria. O reconhecimento facial continua dependendo da rede e, em tablets dedicados, recomenda-se modo quiosque/MDM do sistema operacional.
 
 ---
 
