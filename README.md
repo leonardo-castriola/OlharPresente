@@ -36,6 +36,7 @@ OlharPresente/
 │   │   ├── IRegistroPresencaRepositorio.cs
 │   │   └── IUnitOfWork.cs
 │   └── Exceptions/
+│       ├── ConflitoUnicidadeException.cs
 │       ├── PayloadMuitoGrandeException.cs
 │       └── RegraNegocioException.cs
 ├── OlharPresente.Application/       # Casos de uso, DTOs e contratos de serviços externos
@@ -124,6 +125,7 @@ OlharPresente/
 │   └── UseCases/
 │       ├── CadastrarBiometriaUseCaseTests.cs
 │       ├── RealizarCheckInFacialUseCaseTests.cs
+│       ├── RealizarCheckInManualUseCaseTests.cs
 │       └── RegistrarUsuarioUseCaseTests.cs
 ├── vision-service/                  # Microserviço Python de visão computacional (FastAPI + InsightFace)
 │   ├── Dockerfile
@@ -242,8 +244,8 @@ A camada `OlharPresente.Application` orquestra os fluxos do sistema por meio de 
 | **Autenticação** | `LoginUseCase` | Valida credenciais (e-mail, senha via BCrypt e status ativo) e emite token JWT. | Implementado |
 | **Biometria** | `CadastrarBiometriaUseCase` | Valida aceite LGPD, extrai o vetor facial via `IServicoVisaoComputacional` (descartando a imagem original) e cadastra ou atualiza o vetor do usuário. | Implementado |
 | **Biometria** | `RevogarBiometriaUseCase` | Revoga e remove o vetor facial cadastrado do usuário (LGPD). | Implementado |
-| **Check-in** | `RealizarCheckInFacialUseCase` | Valida janela de check-in, extrai o vetor da captura, busca correspondência vetorial (`pgvector`) entre inscritos com similaridade de cosseno mínima de `0.65` (modelo `buffalo_s`), garante idempotência sem duplicação, registra a presença e envia notificação em tempo real. | Implementado |
-| **Check-in** | `RealizarCheckInManualUseCase` | Fallback manual por documento/matrícula com vínculo ao operador responsável, validação de janela/inscrição, idempotência e notificação em tempo real. | Implementado |
+| **Check-in** | `RealizarCheckInFacialUseCase` | Valida janela de check-in, extrai o vetor da captura, busca correspondência vetorial (`pgvector`) entre inscritos com similaridade de cosseno mínima de `0.65` (modelo `buffalo_s`), trata corridas concorrentes (`ConflitoUnicidadeException` / PostgreSQL `23505`) de forma idempotente sem duplicar registro ou notificação, registra a presença e envia notificação em tempo real. | Implementado |
+| **Check-in** | `RealizarCheckInManualUseCase` | Fallback manual por documento/matrícula com vínculo ao operador responsável, validação de janela/inscrição, idempotência sob concorrência (`ConflitoUnicidadeException`) sem renotificação e notificação em tempo real. | Implementado |
 | **Eventos** | `CriarEventoAulaUseCase` | Cria e persiste um novo evento/aula associado ao organizador. | Implementado |
 | **Eventos** | `InscreverParticipanteUseCase` | Inscreve um participante validando status do evento, duplicidade de inscrição confirmada e `CapacidadeMaxima`. | Implementado |
 
@@ -263,7 +265,7 @@ A camada `OlharPresente.Infrastructure` implementa persistência relacional e ve
 
 ### Persistência (PostgreSQL + EF Core + pgvector)
 
-- **`OlharPresenteDbContext` e `OlharPresenteDbContextFactory`**: implementam `DbContext`, `IUnitOfWork` e `IDesignTimeDbContextFactory`, habilitam a extensão PostgreSQL `vector` (`HasPostgresExtension("vector")` + `UseVector()`) e aplicam as configurações Fluent API do assembly.
+- **`OlharPresenteDbContext` e `OlharPresenteDbContextFactory`**: implementam `DbContext`, `IUnitOfWork` e `IDesignTimeDbContextFactory`, habilitam a extensão PostgreSQL `vector` (`HasPostgresExtension("vector")` + `UseVector()`), aplicam as configurações Fluent API do assembly e traduzem violações únicas do PostgreSQL (`SqlState 23505`) em `ConflitoUnicidadeException` destacando as entradas em conflito do `ChangeTracker`.
 - **Mapeamentos (`Persistence/Configurations/`) — padronizados em `snake_case`**:
   - `usuarios`: índices únicos em `email` e `documento`.
   - `biometrias_faciais`: coluna `vetor_facial` mapeada como `vector(512)` via `ValueConverter<float[], Vector>`, índice único em `usuario_id` e índice vetorial **HNSW** (`vector_cosine_ops`) em `vetor_facial`.
@@ -318,7 +320,7 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 ### SignalR, Segurança e Pipeline HTTP
 
 - **Hub em Tempo Real (`/hubs/presenca`)**: restrito a `Administrador`, aceita token JWT via query string (`?access_token=...`), agrupa conexões por evento (`EntrarNoGrupoEvento` / `SairDoGrupoEvento` no grupo `evento-{eventoAulaId}`) e envia o evento `ReceberNovoCheckIn` via `NotificadorPresencaSignalR`.
-- **Tratamento Global de Erros (`TratamentoExcecoesMiddleware`)**: traduz `PayloadMuitoGrandeException` / HTTP `413` em `413 Payload Too Large`, `RegraNegocioException` em `422 Unprocessable Entity` e erros inesperados em `500`, retornando JSON padronizado (`sucesso`, `erro`, `timestamp`).
+- **Tratamento Global de Erros (`TratamentoExcecoesMiddleware`)**: traduz `PayloadMuitoGrandeException` / HTTP `413` em `413 Payload Too Large`, `ConflitoUnicidadeException` em `409 Conflict`, `RegraNegocioException` em `422 Unprocessable Entity` e erros inesperados em `500`, retornando JSON padronizado (`sucesso`, `erro`, `timestamp`).
 - **Proteção de Uploads e Rate Limiting**: `POST /api/biometria` e `POST /api/eventos/{eventoId}/check-in/facial` aplicam `[RequestSizeLimit]` / `MultipartBodyLengthLimit` de **5 MB**, validação por `ValidadorImagemUpload` (allowlist `image/jpeg`, `image/png`, `image/webp` + assinatura binária *magic bytes*) e políticas de rate limiting por usuário/IP (`BiometriaUpload` e `CheckInFacial`, retornando HTTP `429`).
 - **CORS, HTTPS e Startup**: origens CORS parametrizadas por ambiente (`Cors:OrigensPermitidas` / `CORS_ORIGENS_PERMITIDAS`) com credenciais, Swagger UI habilitado apenas em `Development` (redirecionando `/` → `/swagger`), `UseForwardedHeaders` + `UseHsts` fora de `Development`, `MigrateAsync()` controlado por `Database:AplicarMigrationsNoStartup` e bootstrap idempotente do 1º administrador via `AdminInicial:*`.
 
@@ -373,7 +375,8 @@ Aplicação SPA em **Angular 22** (`olhar-presente-web`) estruturada com compone
 Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os principais fluxos críticos da camada de aplicação de forma isolada:
 
 - **`CadastrarBiometriaUseCaseTests`** (4 cenários): obrigatoriedade do consentimento LGPD (sem acionar o serviço de visão), rejeição de imagens com múltiplos rostos, primeiro cadastro de vetor de 512 dimensões e atualização do vetor existente sem duplicação.
-- **`RealizarCheckInFacialUseCaseTests`** (5 cenários): bloqueio quando o evento não está `EmAndamento`, rosto não reconhecido/não inscrito, registro de presença com notificação em tempo real, idempotência sem duplicar registro ou renotificar e bloqueio para inscrição cancelada.
+- **`RealizarCheckInFacialUseCaseTests`** (6 cenários): bloqueio quando o evento não está `EmAndamento`, rosto não reconhecido/não inscrito, registro de presença com notificação em tempo real, idempotência prévia, bloqueio para inscrição cancelada e tratamento idempotente de corrida concorrente (`ConflitoUnicidadeException`) sem renotificação.
+- **`RealizarCheckInManualUseCaseTests`** (3 cenários): registro manual com operador e notificação em tempo real, idempotência quando já há presença e tratamento idempotente de corrida concorrente (`ConflitoUnicidadeException`) sem duplicar notificação.
 - **`EventoAulaTests`** (4 cenários): reabertura de evento encerrado dentro da janela de tolerância, bloqueio de reabertura após expiração do prazo, bloqueio de exclusão antes do encerramento e validação do limite máximo de caracteres na descrição.
 - **`RegistrarUsuarioUseCaseTests`** (3 cenários): garantia de que payloads tentando enviar `"perfil": 1` no cadastro público sempre criam conta `Participante`, promoção auditável por administrador e bloqueio de autodegradação administrativa.
 - **`ValidadorConfiguracaoSegurancaTests`** (6 cenários): fail-fast em produção contra chave JWT padrão, senha padrão do banco, CORS vazio ou curinga `*`, chave JWT curta (< 32 bytes) e combinação/normalização de origens CORS.
