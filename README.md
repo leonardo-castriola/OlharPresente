@@ -49,8 +49,9 @@ OlharPresente/
 │   │   └── IServicoVisaoComputacional.cs
 │   └── UseCases/
 │       ├── Autenticacao/
-│       │   ├── RegistrarUsuarioUseCase.cs
-│       │   └── LoginUseCase.cs
+│       │   ├── AlterarPerfilUsuarioUseCase.cs
+│       │   ├── LoginUseCase.cs
+│       │   └── RegistrarUsuarioUseCase.cs
 │       ├── Biometria/
 │       │   ├── CadastrarBiometriaUseCase.cs
 │       │   └── RevogarBiometriaUseCase.cs
@@ -93,8 +94,10 @@ OlharPresente/
 │   │   ├── AutenticacaoController.cs
 │   │   ├── BiometriaController.cs
 │   │   ├── CheckInController.cs
-│   │   └── EventosController.cs
+│   │   ├── EventosController.cs
+│   │   └── UsuariosController.cs
 │   ├── Extensions/
+│   │   ├── AdminBootstrapExtensions.cs
 │   │   └── ClaimsPrincipalExtensions.cs
 │   ├── Hubs/
 │   │   ├── PresencaHub.cs
@@ -109,7 +112,8 @@ OlharPresente/
 │   │   └── EventoAulaTests.cs
 │   └── UseCases/
 │       ├── CadastrarBiometriaUseCaseTests.cs
-│       └── RealizarCheckInFacialUseCaseTests.cs
+│       ├── RealizarCheckInFacialUseCaseTests.cs
+│       └── RegistrarUsuarioUseCaseTests.cs
 ├── vision-service/                  # Microserviço Python de visão computacional (FastAPI + InsightFace)
 │   ├── Dockerfile
 │   ├── requirements.txt
@@ -200,7 +204,7 @@ A camada `OlharPresente.Domain` concentra as invariantes e regras de negócio do
 
 | Contrato | Operações Definidas |
 | --- | --- |
-| **`IUsuarioRepositorio`** | `ObterPorIdAsync`, `ObterPorEmailAsync`, `ObterPorDocumentoAsync`, `AdicionarAsync`. |
+| **`IUsuarioRepositorio`** | `ObterPorIdAsync`, `ObterPorEmailAsync`, `ObterPorDocumentoAsync`, `ExisteAdministradorAsync`, `AdicionarAsync`. |
 | **`IBiometriaFacialRepositorio`** | `ObterPorUsuarioIdAsync`, `BuscarMaisSimilarNoEventoAsync` (busca vetorial por similaridade com limiar mínimo), `AdicionarAsync`, `Remover`. |
 | **`IEventoAulaRepositorio`** | `ObterPorIdAsync`, `ObterComInscricoesAsync`, `ListarAbertosAsync`, `ListarTodosAsync`, `AdicionarAsync`, `Remover`. |
 | **`IInscricaoRepositorio`** | `ObterPorEventoEUsuarioAsync`, `ContarConfirmadasNoEventoAsync`, `ListarPorUsuarioAsync`, `AdicionarAsync`. |
@@ -217,7 +221,8 @@ A camada `OlharPresente.Application` orquestra os fluxos do sistema por meio de 
 
 | Módulo | Caso de Uso | Descrição | Status |
 | --- | --- | --- | --- |
-| **Autenticação** | `RegistrarUsuarioUseCase` | Valida unicidade de e-mail e documento/matrícula, exige senha com no mínimo 6 caracteres, gera hash da senha, persiste o usuário e retorna token JWT. | Implementado |
+| **Autenticação** | `RegistrarUsuarioUseCase` | Valida unicidade de e-mail e documento/matrícula, exige senha com no mínimo 6 caracteres, gera hash da senha, **fixa o perfil inicial sempre como `Participante`** no servidor (impedindo elevação de privilégio) e retorna token JWT. | Implementado |
+| **Autenticação** | `AlterarPerfilUsuarioUseCase` | Permite que um `Administrador` autenticado promova ou altere o perfil de outro usuário de forma auditável, impedindo autorremoção do próprio perfil administrativo. | Implementado |
 | **Autenticação** | `LoginUseCase` | Valida credenciais (e-mail, senha via BCrypt e status ativo) e emite token JWT. | Implementado |
 | **Biometria** | `CadastrarBiometriaUseCase` | Valida aceite LGPD, extrai o vetor facial via `IServicoVisaoComputacional` (descartando a imagem original) e cadastra ou atualiza o vetor do usuário. | Implementado |
 | **Biometria** | `RevogarBiometriaUseCase` | Revoga e remove o vetor facial cadastrado do usuário (LGPD). | Implementado |
@@ -287,8 +292,9 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 
 | Grupo | Método e Rota | Acesso | Descrição |
 | --- | --- | --- | --- |
-| **Autenticação** | `POST /api/autenticacao/registrar` | Público | Cadastra novo usuário e retorna token JWT. |
+| **Autenticação** | `POST /api/autenticacao/registrar` | Público | Cadastra novo usuário sempre com perfil `Participante` e retorna token JWT. |
 | **Autenticação** | `POST /api/autenticacao/login` | Público | Autentica usuário existente e retorna token JWT. |
+| **Usuários** | `PATCH /api/usuarios/{usuarioId}/perfil` | `Administrador` | Altera/promove o perfil de um usuário com registro de auditoria estruturado. |
 | **Biometria** | `POST /api/biometria` | Autenticado | Cadastra ou atualiza biometria facial (`multipart/form-data`: `consentimentoLgpdAceito` e `imagem`). |
 | **Biometria** | `DELETE /api/biometria` | Autenticado | Revoga e remove a biometria facial do usuário autenticado (LGPD). |
 | **Eventos** | `GET /api/eventos` | Autenticado | Lista eventos/aulas abertos (`Agendado` e `EmAndamento`) para o Portal do Participante. |
@@ -345,7 +351,7 @@ Aplicação SPA em **Angular 22** (`olhar-presente-web`) estruturada com compone
 
 ### Funcionalidades (`frontend/src/app/features/`) e Rotas (`app.routes.ts`)
 
-- **`/login` — `AutenticacaoComponent`**: tela de login e cadastro com formulários reativos, seleção de perfil (`Participante` / `Administrador`) e redirecionamento automático conforme o perfil autenticado.
+- **`/login` — `AutenticacaoComponent`**: tela de login e auto-cadastro (sempre como `Participante`) com formulários reativos, botão de ocultar/revelar senha e redirecionamento automático conforme o perfil autenticado (`/admin` ou `/participante`).
 - **`/participante` — `PortalParticipanteComponent`** (`authGuard`): portal do participante com captura facial via webcam (`getUserMedia` + `<canvas>`), consentimento **LGPD**, cadastro/revogação biométrica, listagem de eventos abertos (com apresentador/palestrante e descrição justificada) e inscrição.
 - **`/admin` — `PainelAdminComponent`** (`adminGuard`): painel administrativo completo com criação, edição (**Alterar Dados**), exportação de **Relatório PDF**, exclusão protegida (**Excluir Evento**, liberada apenas após o encerramento), **Reabrir Portaria** (quando encerrado mas ainda dentro do prazo limite de validação), botão **Abrir Totem** (janela independente), configuração de **Imagem Lateral** (`1080 × 1920 px` ou `1080 × 1350 px`, modos *Preencher* / *Ajustar*) e **Cor de Fundo do Totem** sincronizadas em tempo real, campo **Apresentador / Palestrante**, contadores de limite de caracteres, **Totem de check-in facial** via webcam, **fallback manual** por CPF/matrícula e tabela de presença em tempo real via **SignalR**.
 - **`/totem/:eventoId` — `TotemPortariaComponent`** (`adminGuard`): janela independente do **Modo Totem** em layout de duas colunas (imagem/banner do evento à esquerda sem controles administrativos + câmera facial, fallback manual e lista de presença sem exibição do número do documento à direita), cor de fundo personalizável com **ajuste automático de contraste (luminância WCAG)**, contador regressivo (`Encerra em HH:mm:ss`) e **fechamento automático** ao expirar o prazo limite de validação (`DataHoraFim + ToleranciaMinutosDepois`).
@@ -360,6 +366,7 @@ Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os princ
 - **`CadastrarBiometriaUseCaseTests`** (4 cenários): obrigatoriedade do consentimento LGPD (sem acionar o serviço de visão), rejeição de imagens com múltiplos rostos, primeiro cadastro de vetor de 512 dimensões e atualização do vetor existente sem duplicação.
 - **`RealizarCheckInFacialUseCaseTests`** (5 cenários): bloqueio quando o evento não está `EmAndamento`, rosto não reconhecido/não inscrito, registro de presença com notificação em tempo real, idempotência sem duplicar registro ou renotificar e bloqueio para inscrição cancelada.
 - **`EventoAulaTests`** (4 cenários): reabertura de evento encerrado dentro da janela de tolerância, bloqueio de reabertura após expiração do prazo, bloqueio de exclusão antes do encerramento e validação do limite máximo de caracteres na descrição.
+- **`RegistrarUsuarioUseCaseTests`** (3 cenários): garantia de que payloads tentando enviar `"perfil": 1` no cadastro público sempre criam conta `Participante`, promoção auditável por administrador e bloqueio de autodegradação administrativa.
 
 ---
 
