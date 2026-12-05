@@ -74,7 +74,8 @@ OlharPresente/
 │   │   │   ├── OlharPresenteDbContext.cs
 │   │   │   └── OlharPresenteDbContextFactory.cs
 │   │   ├── Migrations/
-│   │   │   └── 20261204170339_InitialCreate.cs
+│   │   │   ├── 20261204170339_InitialCreate.cs
+│   │   │   └── 20261205103106_AdicionarApresentadorEvento.cs
 │   │   └── Repositories/
 │   │       ├── BiometriaFacialRepositorio.cs
 │   │       ├── EventoAulaRepositorio.cs
@@ -194,7 +195,7 @@ A camada `OlharPresente.Domain` concentra as invariantes e regras de negócio do
 | --- | --- |
 | **`IUsuarioRepositorio`** | `ObterPorIdAsync`, `ObterPorEmailAsync`, `ObterPorDocumentoAsync`, `AdicionarAsync`. |
 | **`IBiometriaFacialRepositorio`** | `ObterPorUsuarioIdAsync`, `BuscarMaisSimilarNoEventoAsync` (busca vetorial por similaridade com limiar mínimo), `AdicionarAsync`, `Remover`. |
-| **`IEventoAulaRepositorio`** | `ObterPorIdAsync`, `ObterComInscricoesAsync`, `ListarAbertosAsync`, `AdicionarAsync`. |
+| **`IEventoAulaRepositorio`** | `ObterPorIdAsync`, `ObterComInscricoesAsync`, `ListarAbertosAsync`, `AdicionarAsync`, `Remover`. |
 | **`IInscricaoRepositorio`** | `ObterPorEventoEUsuarioAsync`, `ContarConfirmadasNoEventoAsync`, `ListarPorUsuarioAsync`, `AdicionarAsync`. |
 | **`IRegistroPresencaRepositorio`** | `ObterPorInscricaoIdAsync`, `AdicionarAsync`. |
 | **`IUnitOfWork`** | `SalvarAlteracoesAsync` para persistência coordenada das operações de domínio. |
@@ -240,7 +241,7 @@ A camada `OlharPresente.Infrastructure` implementa persistência relacional e ve
   - `eventos_aulas`: índice composto em `(status, data_hora_inicio)`.
   - `inscricoes`: índice único em `(evento_aula_id, usuario_id)`.
   - `registros_presenca`: índice único em `inscricao_id` garantindo idempotência no nível do banco e `nivel_confianca` com precisão `(5, 4)`.
-- **Migration Inicial (`Persistence/Migrations/20261204170339_InitialCreate.cs`)**: cria a extensão `vector`, todas as tabelas, chaves estrangeiras, índices únicos e índice HNSW; aplicada automaticamente pela API na inicialização via `MigrateAsync()`.
+- **Migrations (`Persistence/Migrations/`)**: `20261204170339_InitialCreate` (extensão `vector`, tabelas, FKs, índices únicos e índice HNSW) e `20261205103106_AdicionarApresentadorEvento` (coluna `apresentador` em `eventos_aulas`), aplicadas automaticamente pela API na inicialização via `MigrateAsync()`.
 - **Busca Vetorial (`BiometriaFacialRepositorio`)**: executa consulta SQL direta utilizando o operador de distância de cosseno `<=>` do `pgvector`, filtrando apenas participantes com inscrição confirmada no evento e usuários ativos, retornando a correspondência de maior similaridade acima do limiar mínimo.
 
 ### Segurança e Integração Externa
@@ -282,7 +283,9 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 | **Biometria** | `POST /api/biometria` | Autenticado | Cadastra ou atualiza biometria facial (`multipart/form-data`: `consentimentoLgpdAceito` e `imagem`). |
 | **Biometria** | `DELETE /api/biometria` | Autenticado | Revoga e remove a biometria facial do usuário autenticado (LGPD). |
 | **Eventos** | `GET /api/eventos` | Autenticado | Lista eventos/aulas abertos (`Agendado` e `EmAndamento`). |
-| **Eventos** | `POST /api/eventos` | `Administrador` | Cria um novo evento/aula. |
+| **Eventos** | `POST /api/eventos` | `Administrador` | Cria um novo evento/aula (inclui `apresentador`, limites de caracteres validados no domínio). |
+| **Eventos** | `PUT /api/eventos/{eventoId}` | `Administrador` | Atualiza os dados de um evento/aula aberto (título, apresentador, local, descrição, datas, tolerâncias e vagas). |
+| **Eventos** | `DELETE /api/eventos/{eventoId}` | `Administrador` | Exclui um evento/aula e suas inscrições/presenças em cascata. |
 | **Eventos** | `PATCH /api/eventos/{eventoId}/iniciar` | `Administrador` | Inicia o evento e libera a janela de check-in. |
 | **Eventos** | `PATCH /api/eventos/{eventoId}/encerrar` | `Administrador` | Encerra o evento. |
 | **Eventos** | `POST /api/eventos/{eventoId}/inscrever` | Autenticado | Inscreve o usuário autenticado no evento. |
@@ -331,8 +334,8 @@ Aplicação SPA em **Angular 22** (`olhar-presente-web`) estruturada com compone
 ### Funcionalidades (`frontend/src/app/features/`) e Rotas (`app.routes.ts`)
 
 - **`/login` — `AutenticacaoComponent`**: tela de login e cadastro com formulários reativos, seleção de perfil (`Participante` / `Administrador`) e redirecionamento automático conforme o perfil autenticado.
-- **`/participante` — `PortalParticipanteComponent`** (`authGuard`): portal do participante com captura facial via webcam (`getUserMedia` + `<canvas>`), consentimento **LGPD**, cadastro/revogação biométrica, listagem de eventos abertos e inscrição.
-- **`/admin` — `PainelAdminComponent`** (`adminGuard`): painel administrativo completo com criação de eventos, controle de portaria (`Abrir Portaria` / `Encerrar`), **Totem de check-in facial** via webcam, **fallback manual** por CPF/matrícula e tabela de presença atualizada em tempo real via **SignalR**.
+- **`/participante` — `PortalParticipanteComponent`** (`authGuard`): portal do participante com captura facial via webcam (`getUserMedia` + `<canvas>`), consentimento **LGPD**, cadastro/revogação biométrica, listagem de eventos abertos (com apresentador/palestrante e descrição justificada) e inscrição.
+- **`/admin` — `PainelAdminComponent`** (`adminGuard`): painel administrativo completo com criação, edição (**Alterar Dados**) e exclusão (**Excluir Evento**) de eventos, campo **Apresentador / Palestrante**, contadores de limite de caracteres, controle de portaria (`Abrir Portaria` / `Encerrar`), **Totem de check-in facial** via webcam, **fallback manual** por CPF/matrícula e tabela de presença atualizada em tempo real via **SignalR**.
 - **Containerização**: `frontend/Dockerfile` multi-stage (`node:22-alpine` → `nginx:alpine`) com `frontend/nginx.conf` (fallback SPA `try_files`) integrado ao `docker-compose.yml` no serviço `frontend-angular` (`http://localhost:4200`).
 
 ---
