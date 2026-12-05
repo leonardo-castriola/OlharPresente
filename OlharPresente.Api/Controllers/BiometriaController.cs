@@ -6,6 +6,7 @@ using OlharPresente.Application.DTOs;
 using OlharPresente.Application.Security;
 using OlharPresente.Application.UseCases.Biometria;
 using OlharPresente.Domain.Exceptions;
+using OlharPresente.Domain.Interfaces;
 
 namespace OlharPresente.Api.Controllers;
 
@@ -53,6 +54,27 @@ public class BiometriaController : ControllerBase
             imagem.FileName,
             imagem.ContentType,
             cancellationToken);
+
+        return Ok(resposta);
+    }
+
+    [HttpGet("minha-auditoria")]
+    public async Task<ActionResult<IReadOnlyList<AuditoriaConsentimentoResponse>>> ObterMinhaAuditoria(
+        [FromServices] IAuditoriaConsentimentoRepositorio auditoriaRepositorio,
+        CancellationToken cancellationToken)
+    {
+        var usuarioId = User.ObterUsuarioId();
+        var historico = await auditoriaRepositorio.ListarPorUsuarioAsync(usuarioId, cancellationToken);
+
+        var resposta = historico
+            .Select(a => new AuditoriaConsentimentoResponse(
+                a.Id,
+                a.Acao.ToString(),
+                a.VersaoTermo,
+                a.Finalidade,
+                a.OcorridoEmUtc,
+                a.Observacao))
+            .ToList();
 
         return Ok(resposta);
     }

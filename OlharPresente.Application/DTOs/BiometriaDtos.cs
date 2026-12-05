@@ -14,3 +14,11 @@ public record TermoConsentimentoBiometriaResponse(
     int DiasRetencao,
     string AvisoDescarteImagem,
     string AvisoRevogacao);
+
+public record AuditoriaConsentimentoResponse(
+    Guid Id,
+    string Acao,
+    string VersaoTermo,
+    string Finalidade,
+    DateTime OcorridoEmUtc,
+    string? Observacao);

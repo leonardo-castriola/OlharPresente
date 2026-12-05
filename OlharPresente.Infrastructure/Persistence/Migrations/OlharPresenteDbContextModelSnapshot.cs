@@ -17,7 +17,7 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205222918_AdicionarGovernancaBiometriaLgpd";
+    public override string LastMigrationId => "20261205231448_AdicionarAuditoriaAlteracaoPerfil";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -28,6 +28,42 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
 
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("OlharPresente.Domain.Entities.AuditoriaAlteracaoPerfil", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int>("NovoPerfil")
+                    .HasColumnType("integer")
+                    .HasColumnName("novo_perfil");
+
+                b.Property<DateTime>("OcorridoEmUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ocorrido_em_utc");
+
+                b.Property<Guid>("OperadorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("operador_id");
+
+                b.Property<int>("PerfilAnterior")
+                    .HasColumnType("integer")
+                    .HasColumnName("perfil_anterior");
+
+                b.Property<Guid>("UsuarioAlvoId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("usuario_alvo_id");
+
+                b.HasKey("Id");
+
+                b.HasIndex("OperadorId");
+
+                b.HasIndex("UsuarioAlvoId", "OcorridoEmUtc");
+
+                b.ToTable("auditoria_alteracao_perfil");
+            });
 
         modelBuilder.Entity("OlharPresente.Domain.Entities.AuditoriaConsentimentoBiometrico", b =>
             {

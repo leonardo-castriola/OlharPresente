@@ -1,4 +1,5 @@
 using OlharPresente.Application.DTOs;
+using OlharPresente.Domain.Entities;
 using OlharPresente.Domain.Enums;
 using OlharPresente.Domain.Exceptions;
 using OlharPresente.Domain.Interfaces;
@@ -7,6 +8,7 @@ namespace OlharPresente.Application.UseCases.Autenticacao;
 
 public class AlterarPerfilUsuarioUseCase(
     IUsuarioRepositorio usuarioRepositorio,
+    IAuditoriaAlteracaoPerfilRepositorio auditoriaPerfilRepositorio,
     IUnitOfWork unitOfWork)
 {
     public async Task<UsuarioPerfilResponse> ExecutarAsync(
@@ -21,7 +23,16 @@ public class AlterarPerfilUsuarioUseCase(
         var usuario = await usuarioRepositorio.ObterPorIdAsync(usuarioAlvoId, cancellationToken)
             ?? throw new RegraNegocioException("Usuário não encontrado.");
 
+        var perfilAnterior = usuario.Perfil;
         usuario.AlterarPerfil(request.NovoPerfil);
+
+        var auditoria = new AuditoriaAlteracaoPerfil(
+            administradorOperadorId,
+            usuario.Id,
+            perfilAnterior,
+            request.NovoPerfil);
+
+        await auditoriaPerfilRepositorio.AdicionarAsync(auditoria, cancellationToken);
         await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
 
         return new UsuarioPerfilResponse(

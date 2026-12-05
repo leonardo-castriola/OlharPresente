@@ -253,3 +253,5 @@ app.MapControllers();
 app.MapHub<PresencaHub>("/hubs/presenca");
 
 app.Run();
+
+public partial class Program;
