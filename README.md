@@ -16,25 +16,30 @@ OlharPresente/
 ├── docker-compose.prod.yml          # Override de produção (fail-fast de segredos, sem pgAdmin/portas internas)
 ├── .env.example                     # Modelo de variáveis de ambiente com placeholders seguros
 ├── .dockerignore
+├── docs/
+│   └── GOVERNANCA_BIOMETRIA_LGPD.md # Documentação operacional de ciclo de vida, retenção e auditoria LGPD
 ├── OlharPresente.Domain/            # Entidades, enums, interfaces, exceções e regras de negócio
 │   ├── Entities/
-│   │   ├── Usuario.cs
+│   │   ├── AuditoriaConsentimentoBiometrico.cs
 │   │   ├── BiometriaFacial.cs
 │   │   ├── EventoAula.cs
 │   │   ├── Inscricao.cs
-│   │   └── RegistroPresenca.cs
+│   │   ├── RegistroPresenca.cs
+│   │   └── Usuario.cs
 │   ├── Enums/
+│   │   ├── EnumAcaoConsentimento.cs
+│   │   ├── EnumMetodoCheckIn.cs
 │   │   ├── EnumPerfilUsuario.cs
 │   │   ├── EnumStatusEvento.cs
-│   │   ├── EnumStatusInscricao.cs
-│   │   └── EnumMetodoCheckIn.cs
+│   │   └── EnumStatusInscricao.cs
 │   ├── Interfaces/
-│   │   ├── IUsuarioRepositorio.cs
+│   │   ├── IAuditoriaConsentimentoRepositorio.cs
 │   │   ├── IBiometriaFacialRepositorio.cs
 │   │   ├── IEventoAulaRepositorio.cs
 │   │   ├── IInscricaoRepositorio.cs
 │   │   ├── IRegistroPresencaRepositorio.cs
-│   │   └── IUnitOfWork.cs
+│   │   ├── IUnitOfWork.cs
+│   │   └── IUsuarioRepositorio.cs
 │   └── Exceptions/
 │       ├── ConflitoUnicidadeException.cs
 │       ├── PayloadMuitoGrandeException.cs
@@ -53,6 +58,7 @@ OlharPresente/
 │   │   └── IServicoVisaoComputacional.cs
 │   ├── Security/
 │   │   ├── LimitesUploadImagemOptions.cs
+│   │   ├── PoliticaRetencaoBiometriaOptions.cs
 │   │   ├── ValidadorConfiguracaoSeguranca.cs
 │   │   └── ValidadorImagemUpload.cs
 │   └── UseCases/
@@ -62,6 +68,7 @@ OlharPresente/
 │       │   └── RegistrarUsuarioUseCase.cs
 │       ├── Biometria/
 │       │   ├── CadastrarBiometriaUseCase.cs
+│       │   ├── DescartarBiometriasExpiradasUseCase.cs
 │       │   └── RevogarBiometriaUseCase.cs
 │       ├── CheckIn/
 │       │   ├── RealizarCheckInFacialUseCase.cs
@@ -75,6 +82,7 @@ OlharPresente/
 │   │   └── DependencyInjection.cs
 │   ├── Persistence/
 │   │   ├── Configurations/
+│   │   │   ├── AuditoriaConsentimentoBiometricoConfiguration.cs
 │   │   │   ├── BiometriaFacialConfiguration.cs
 │   │   │   ├── EventoAulaConfiguration.cs
 │   │   │   ├── InscricaoConfiguration.cs
@@ -85,8 +93,10 @@ OlharPresente/
 │   │   │   └── OlharPresenteDbContextFactory.cs
 │   │   ├── Migrations/
 │   │   │   ├── 20261204170339_InitialCreate.cs
-│   │   │   └── 20261205103106_AdicionarApresentadorEvento.cs
+│   │   │   ├── 20261205103106_AdicionarApresentadorEvento.cs
+│   │   │   └── 20261205222918_AdicionarGovernancaBiometriaLgpd.cs
 │   │   └── Repositories/
+│   │       ├── AuditoriaConsentimentoRepositorio.cs
 │   │       ├── BiometriaFacialRepositorio.cs
 │   │       ├── EventoAulaRepositorio.cs
 │   │       ├── InscricaoRepositorio.cs
@@ -98,6 +108,8 @@ OlharPresente/
 │       ├── ServicoCriptografiaSenha.cs
 │       └── ServicoTokenJwt.cs
 ├── OlharPresente.Api/               # API REST, SignalR, autenticação JWT e Swagger
+│   ├── BackgroundServices/
+│   │   └── LimpezaBiometriaExpiradaWorker.cs
 │   ├── Controllers/
 │   │   ├── AutenticacaoController.cs
 │   │   ├── BiometriaController.cs
@@ -124,9 +136,11 @@ OlharPresente/
 │   │   └── ValidadorImagemUploadTests.cs
 │   └── UseCases/
 │       ├── CadastrarBiometriaUseCaseTests.cs
+│       ├── DescartarBiometriasExpiradasUseCaseTests.cs
 │       ├── RealizarCheckInFacialUseCaseTests.cs
 │       ├── RealizarCheckInManualUseCaseTests.cs
-│       └── RegistrarUsuarioUseCaseTests.cs
+│       ├── RegistrarUsuarioUseCaseTests.cs
+│       └── RevogarBiometriaUseCaseTests.cs
 ├── vision-service/                  # Microserviço Python de visão computacional (FastAPI + InsightFace)
 │   ├── Dockerfile
 │   ├── pytest.ini
@@ -206,7 +220,8 @@ A camada `OlharPresente.Domain` concentra as invariantes e regras de negócio do
 | Entidade | Responsabilidade | Principais Invariantes / Regras |
 | --- | --- | --- |
 | **`Usuario`** | Representa administradores e participantes do sistema. | Exige nome completo, e-mail (normalizado em minúsculas) e documento/matrícula; nasce ativo e com data de criação em UTC; pode possuir uma `BiometriaFacial`. |
-| **`BiometriaFacial`** | Armazena o embedding facial de um usuário para check-in biométrico. | Exige aceite explícito do termo de consentimento **LGPD** (`ConsentimentoLgpdAceito`) e vetor facial (`float[]`) com **exatamente 512 dimensões**, tanto no cadastro quanto em `AtualizarVetor`. |
+| **`BiometriaFacial`** | Armazena o embedding facial de um usuário para check-in biométrico. | Exige aceite explícito do termo de consentimento **LGPD** (`ConsentimentoLgpdAceito`), vetor facial (`float[]`) com **exatamente 512 dimensões**, `VersaoTermoConsentimento`, `FinalidadeTratamento` e `DataExpiracaoRetencao` futura (padrão 365 dias), tanto no cadastro quanto em `AtualizarVetor`. |
+| **`AuditoriaConsentimentoBiometrico`** | Trilha imutável do ciclo de vida do consentimento biométrico (LGPD). | Registra `Concedido`, `Atualizado`, `Revogado` e `DescartadoPorRetencao` sem armazenar fotos ou vetores faciais, permanecendo íntegra mesmo após a exclusão física da biometria. |
 | **`EventoAula`** | Representa uma aula ou evento com controle de capacidade, apresentador e janela de check-in. | Exige título (máx. 150), valida limites de local (150), apresentador (150) e descrição (1000), término posterior ao início e capacidade máxima > 0; controla ciclo de vida (`IniciarEvento`, `EncerrarEvento`, `ReabrirEvento` permitido enquanto estiver dentro de `DataHoraFim + ToleranciaMinutosDepois`), impede redução de vagas abaixo dos inscritos em `AtualizarDados`, bloqueia exclusão antes do encerramento (`ValidarExclusao`) e valida a janela de check-in (`ValidarJanelaCheckIn`) apenas quando `EmAndamento`. |
 | **`Inscricao`** | Vincula um `Usuario` a um `EventoAula`. | Criada com status `Confirmada`; `Cancelar()` bloqueia o cancelamento se já houver um `RegistroPresenca` associado. |
 | **`RegistroPresenca`** | Registra a presença efetiva vinculada a uma `Inscricao`. | Criado exclusivamente via *factory methods*: `CriarPorReconhecimentoFacial` (exige `NivelConfianca` entre `0` e `1`) ou `CriarPorFallbackManual` (exige `OperadorFallbackId` válido). |
@@ -242,8 +257,9 @@ A camada `OlharPresente.Application` orquestra os fluxos do sistema por meio de 
 | **Autenticação** | `RegistrarUsuarioUseCase` | Valida unicidade de e-mail e documento/matrícula, exige senha com no mínimo 6 caracteres, gera hash da senha, **fixa o perfil inicial sempre como `Participante`** no servidor (impedindo elevação de privilégio) e retorna token JWT. | Implementado |
 | **Autenticação** | `AlterarPerfilUsuarioUseCase` | Permite que um `Administrador` autenticado promova ou altere o perfil de outro usuário de forma auditável, impedindo autorremoção do próprio perfil administrativo. | Implementado |
 | **Autenticação** | `LoginUseCase` | Valida credenciais (e-mail, senha via BCrypt e status ativo) e emite token JWT. | Implementado |
-| **Biometria** | `CadastrarBiometriaUseCase` | Valida aceite LGPD, extrai o vetor facial via `IServicoVisaoComputacional` (descartando a imagem original) e cadastra ou atualiza o vetor do usuário. | Implementado |
-| **Biometria** | `RevogarBiometriaUseCase` | Revoga e remove o vetor facial cadastrado do usuário (LGPD). | Implementado |
+| **Biometria** | `CadastrarBiometriaUseCase` | Valida aceite LGPD, extrai o vetor facial via `IServicoVisaoComputacional` (descartando a imagem original), persiste versão/finalidade/expiração do termo e grava trilha de auditoria (`Concedido`/`Atualizado`) na mesma transação. | Implementado |
+| **Biometria** | `RevogarBiometriaUseCase` | Exclui fisicamente o vetor facial do usuário e preserva o evento `Revogado` na trilha de auditoria LGPD na mesma transação. | Implementado |
+| **Biometria** | `DescartarBiometriasExpiradasUseCase` | Executado periodicamente por `LimpezaBiometriaExpiradaWorker`, remove vetores vencidos (`DataExpiracaoRetencao <= UtcNow`) e registra `DescartadoPorRetencao` na auditoria. | Implementado |
 | **Check-in** | `RealizarCheckInFacialUseCase` | Valida janela de check-in, extrai o vetor da captura, busca correspondência vetorial (`pgvector`) entre inscritos com similaridade de cosseno mínima de `0.65` (modelo `buffalo_s`), trata corridas concorrentes (`ConflitoUnicidadeException` / PostgreSQL `23505`) de forma idempotente sem duplicar registro ou notificação, registra a presença e envia notificação em tempo real. | Implementado |
 | **Check-in** | `RealizarCheckInManualUseCase` | Fallback manual por documento/matrícula com vínculo ao operador responsável, validação de janela/inscrição, idempotência sob concorrência (`ConflitoUnicidadeException`) sem renotificação e notificação em tempo real. | Implementado |
 | **Eventos** | `CriarEventoAulaUseCase` | Cria e persiste um novo evento/aula associado ao organizador. | Implementado |
@@ -272,7 +288,7 @@ A camada `OlharPresente.Infrastructure` implementa persistência relacional e ve
   - `eventos_aulas`: índice composto em `(status, data_hora_inicio)`.
   - `inscricoes`: índice único em `(evento_aula_id, usuario_id)`.
   - `registros_presenca`: índice único em `inscricao_id` garantindo idempotência no nível do banco e `nivel_confianca` com precisão `(5, 4)`.
-- **Migrations (`Persistence/Migrations/`)**: `20261204170339_InitialCreate` (extensão `vector`, tabelas, FKs, índices únicos e índice HNSW) e `20261205103106_AdicionarApresentadorEvento` (coluna `apresentador` em `eventos_aulas`), aplicadas automaticamente pela API na inicialização via `MigrateAsync()`.
+- **Migrations (`Persistence/Migrations/`)**: `20261204170339_InitialCreate`, `20261205103106_AdicionarApresentadorEvento` e `20261205222918_AdicionarGovernancaBiometriaLgpd` (versionamento de termo, finalidade, prazo de retenção e tabela `auditoria_consentimento_biometrico`). Consulte [`docs/GOVERNANCA_BIOMETRIA_LGPD.md`](docs/GOVERNANCA_BIOMETRIA_LGPD.md) para os detalhes operacionais de retenção, descarte e auditoria.
 - **Busca Vetorial (`BiometriaFacialRepositorio`)**: executa consulta SQL direta utilizando o operador de distância de cosseno `<=>` do `pgvector`, filtrando apenas participantes com inscrição confirmada no evento e usuários ativos, retornando a correspondência de maior similaridade acima do limiar mínimo.
 
 ### Segurança e Integração Externa
@@ -301,8 +317,9 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 | **Autenticação** | `POST /api/autenticacao/registrar` | Público | Cadastra novo usuário sempre com perfil `Participante` e retorna token JWT. |
 | **Autenticação** | `POST /api/autenticacao/login` | Público | Autentica usuário existente e retorna token JWT. |
 | **Usuários** | `PATCH /api/usuarios/{usuarioId}/perfil` | `Administrador` | Altera/promove o perfil de um usuário com registro de auditoria estruturado. |
+| **Biometria** | `GET /api/biometria/termo-atual` | Autenticado | Retorna versão do termo LGPD vigente, finalidade detalhada, prazo de retenção e avisos de descarte/revogação. |
 | **Biometria** | `POST /api/biometria` | Autenticado | Cadastra ou atualiza biometria facial (`multipart/form-data`: `consentimentoLgpdAceito` e `imagem`). |
-| **Biometria** | `DELETE /api/biometria` | Autenticado | Revoga e remove a biometria facial do usuário autenticado (LGPD). |
+| **Biometria** | `DELETE /api/biometria` | Autenticado | Revoga e remove fisicamente a biometria facial do usuário autenticado, preservando a auditoria LGPD. |
 | **Eventos** | `GET /api/eventos` | Autenticado | Lista eventos/aulas abertos (`Agendado` e `EmAndamento`) para o Portal do Participante. |
 | **Eventos** | `GET /api/eventos/gerenciar` | `Administrador` | Lista todos os eventos/aulas (incluindo encerrados) para gestão administrativa. |
 | **Eventos** | `POST /api/eventos` | `Administrador` | Cria um novo evento/aula (inclui `apresentador`, limites de caracteres validados no domínio). |
@@ -374,7 +391,9 @@ Aplicação SPA em **Angular 22** (`olhar-presente-web`) estruturada com compone
 
 Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os principais fluxos críticos da camada de aplicação de forma isolada:
 
-- **`CadastrarBiometriaUseCaseTests`** (4 cenários): obrigatoriedade do consentimento LGPD (sem acionar o serviço de visão), rejeição de imagens com múltiplos rostos, primeiro cadastro de vetor de 512 dimensões e atualização do vetor existente sem duplicação.
+- **`CadastrarBiometriaUseCaseTests`** (4 cenários): obrigatoriedade do consentimento LGPD (sem acionar o serviço de visão), rejeição de imagens com múltiplos rostos, primeiro cadastro com versão/finalidade/retenção + auditoria `Concedido` e atualização do vetor com auditoria `Atualizado`.
+- **`RevogarBiometriaUseCaseTests`** (2 cenários): exclusão física do vetor facial preservando trilha de auditoria `Revogado` na mesma transação e erro quando não há biometria cadastrada.
+- **`DescartarBiometriasExpiradasUseCaseTests`** (2 cenários): descarte automático de vetores vencidos com registro de auditoria `DescartadoPorRetencao` e comportamento no-op quando não há registros expirados.
 - **`RealizarCheckInFacialUseCaseTests`** (6 cenários): bloqueio quando o evento não está `EmAndamento`, rosto não reconhecido/não inscrito, registro de presença com notificação em tempo real, idempotência prévia, bloqueio para inscrição cancelada e tratamento idempotente de corrida concorrente (`ConflitoUnicidadeException`) sem renotificação.
 - **`RealizarCheckInManualUseCaseTests`** (3 cenários): registro manual com operador e notificação em tempo real, idempotência quando já há presença e tratamento idempotente de corrida concorrente (`ConflitoUnicidadeException`) sem duplicar notificação.
 - **`EventoAulaTests`** (4 cenários): reabertura de evento encerrado dentro da janela de tolerância, bloqueio de reabertura após expiração do prazo, bloqueio de exclusão antes do encerramento e validação do limite máximo de caracteres na descrição.
