@@ -152,8 +152,10 @@ OlharPresente/
                 │   └── painel-admin.component.ts
                 ├── autenticacao/
                 │   └── autenticacao.component.ts
-                └── participante/
-                    └── portal-participante.component.ts
+                ├── participante/
+                │   └── portal-participante.component.ts
+                └── totem/
+                    └── totem-portaria.component.ts
 ```
 
 ### Dependências entre Projetos e Serviços
@@ -345,7 +347,8 @@ Aplicação SPA em **Angular 22** (`olhar-presente-web`) estruturada com compone
 
 - **`/login` — `AutenticacaoComponent`**: tela de login e cadastro com formulários reativos, seleção de perfil (`Participante` / `Administrador`) e redirecionamento automático conforme o perfil autenticado.
 - **`/participante` — `PortalParticipanteComponent`** (`authGuard`): portal do participante com captura facial via webcam (`getUserMedia` + `<canvas>`), consentimento **LGPD**, cadastro/revogação biométrica, listagem de eventos abertos (com apresentador/palestrante e descrição justificada) e inscrição.
-- **`/admin` — `PainelAdminComponent`** (`adminGuard`): painel administrativo completo com criação, edição (**Alterar Dados**), exportação de **Relatório PDF**, exclusão protegida (**Excluir Evento**, liberada apenas após o encerramento), **Reabrir Portaria** (quando encerrado mas ainda dentro do prazo limite de validação), campo **Apresentador / Palestrante**, contadores de limite de caracteres, **Totem de check-in facial** via webcam, **fallback manual** por CPF/matrícula e tabela de presença atualizada em tempo real via **SignalR**.
+- **`/admin` — `PainelAdminComponent`** (`adminGuard`): painel administrativo completo com criação, edição (**Alterar Dados**), exportação de **Relatório PDF**, exclusão protegida (**Excluir Evento**, liberada apenas após o encerramento), **Reabrir Portaria** (quando encerrado mas ainda dentro do prazo limite de validação), botão **Abrir Totem** (janela independente), configuração de **Imagem Lateral** (`1080 × 1920 px` ou `1080 × 1350 px`, modos *Preencher* / *Ajustar*) e **Cor de Fundo do Totem** sincronizadas em tempo real, campo **Apresentador / Palestrante**, contadores de limite de caracteres, **Totem de check-in facial** via webcam, **fallback manual** por CPF/matrícula e tabela de presença em tempo real via **SignalR**.
+- **`/totem/:eventoId` — `TotemPortariaComponent`** (`adminGuard`): janela independente do **Modo Totem** em layout de duas colunas (imagem/banner do evento à esquerda sem controles administrativos + câmera facial, fallback manual e lista de presença sem exibição do número do documento à direita), cor de fundo personalizável com **ajuste automático de contraste (luminância WCAG)**, contador regressivo (`Encerra em HH:mm:ss`) e **fechamento automático** ao expirar o prazo limite de validação (`DataHoraFim + ToleranciaMinutosDepois`).
 - **Containerização**: `frontend/Dockerfile` multi-stage (`node:22-alpine` → `nginx:alpine`) com `frontend/nginx.conf` (fallback SPA `try_files`) integrado ao `docker-compose.yml` no serviço `frontend-angular` (`http://localhost:4200`).
 
 ---
@@ -392,7 +395,7 @@ Serviços expostos por padrão:
 
 | Serviço | URL / Porta | Observação |
 | --- | --- | --- |
-| **Frontend Web (Angular + Nginx)** | `http://localhost:4200` | SPA completa (`/login`, `/participante`, `/admin`) com fallback SPA no Nginx |
+| **Frontend Web (Angular + Nginx)** | `http://localhost:4200` | SPA completa (`/login`, `/participante`, `/admin`, `/totem/:eventoId`) com fallback SPA no Nginx |
 | **API + Swagger UI** | `http://localhost:5295` | Redireciona `/` → `/swagger`; migrations aplicadas automaticamente no startup |
 | **Vision Service** | `http://localhost:8000` | Redireciona `/` → `/docs` (FastAPI + InsightFace `buffalo_s`; healthcheck em `/health`) |
 | **pgAdmin 4** | `http://localhost:5050` | Login padrão: `admin@olharpresente.com` / `admin` (host interno: `postgres`) |
@@ -446,6 +449,6 @@ cd frontend && npm test
 - [x] Testes unitários dos casos de uso críticos e regras de domínio (`CadastrarBiometriaUseCase`, `RealizarCheckInFacialUseCase` e `EventoAula` com xUnit + NSubstitute)
 - [x] Geração de relatórios oficiais em PDF por evento (`QuestPDF`), reabertura dentro da janela de validação e exclusão protegida após encerramento
 - [x] Estrutura inicial do frontend Angular 22 e camada `app/core/` (models, services REST, SignalR, `jwtInterceptor` e guards de rota)
-- [x] Telas e rotas do frontend web: autenticação (`/login`), portal do participante com webcam LGPD (`/participante`) e painel administrativo com totem facial, fallback manual e SignalR em tempo real (`/admin`)
+- [x] Telas e rotas do frontend web: autenticação (`/login`), portal do participante com webcam LGPD (`/participante`), painel administrativo (`/admin`) e janela independente do Totem com banner, cor de fundo com contraste automático WCAG e fechamento automático no prazo (`/totem/:eventoId`)
 - [x] Dockerização completa do frontend (`frontend/Dockerfile`, `nginx.conf` e serviço `frontend-angular` no `docker-compose.yml`)
 - [ ] Expansão da cobertura de testes unitários para demais casos de uso, entidades de domínio e frontend
