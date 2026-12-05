@@ -36,6 +36,7 @@ OlharPresente/
 │   │   ├── IRegistroPresencaRepositorio.cs
 │   │   └── IUnitOfWork.cs
 │   └── Exceptions/
+│       ├── PayloadMuitoGrandeException.cs
 │       └── RegraNegocioException.cs
 ├── OlharPresente.Application/       # Casos de uso, DTOs e contratos de serviços externos
 │   ├── DTOs/
@@ -50,7 +51,9 @@ OlharPresente/
 │   │   ├── IServicoTokenJwt.cs
 │   │   └── IServicoVisaoComputacional.cs
 │   ├── Security/
-│   │   └── ValidadorConfiguracaoSeguranca.cs
+│   │   ├── LimitesUploadImagemOptions.cs
+│   │   ├── ValidadorConfiguracaoSeguranca.cs
+│   │   └── ValidadorImagemUpload.cs
 │   └── UseCases/
 │       ├── Autenticacao/
 │       │   ├── AlterarPerfilUsuarioUseCase.cs
@@ -116,19 +119,25 @@ OlharPresente/
 │   ├── Domain/
 │   │   └── EventoAulaTests.cs
 │   ├── Security/
-│   │   └── ValidadorConfiguracaoSegurancaTests.cs
+│   │   ├── ValidadorConfiguracaoSegurancaTests.cs
+│   │   └── ValidadorImagemUploadTests.cs
 │   └── UseCases/
 │       ├── CadastrarBiometriaUseCaseTests.cs
 │       ├── RealizarCheckInFacialUseCaseTests.cs
 │       └── RegistrarUsuarioUseCaseTests.cs
 ├── vision-service/                  # Microserviço Python de visão computacional (FastAPI + InsightFace)
 │   ├── Dockerfile
+│   ├── pytest.ini
 │   ├── requirements.txt
-│   └── app/
-│       ├── __init__.py
-│       ├── main.py
-│       ├── motor_facial.py
-│       └── schemas.py
+│   ├── requirements-dev.txt
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── main.py
+│   │   ├── motor_facial.py
+│   │   ├── schemas.py
+│   │   └── validacao_imagem.py
+│   └── tests/
+│       └── test_validacao_e_limites.py
 └── frontend/                        # Aplicação Web em Angular 22 + SignalR + Nginx
     ├── Dockerfile
     ├── nginx.conf
@@ -309,7 +318,8 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 ### SignalR, Segurança e Pipeline HTTP
 
 - **Hub em Tempo Real (`/hubs/presenca`)**: restrito a `Administrador`, aceita token JWT via query string (`?access_token=...`), agrupa conexões por evento (`EntrarNoGrupoEvento` / `SairDoGrupoEvento` no grupo `evento-{eventoAulaId}`) e envia o evento `ReceberNovoCheckIn` via `NotificadorPresencaSignalR`.
-- **Tratamento Global de Erros (`TratamentoExcecoesMiddleware`)**: traduz `RegraNegocioException` em HTTP `422 Unprocessable Entity` e erros inesperados em HTTP `500`, retornando JSON padronizado (`sucesso`, `erro`, `timestamp`).
+- **Tratamento Global de Erros (`TratamentoExcecoesMiddleware`)**: traduz `PayloadMuitoGrandeException` / HTTP `413` em `413 Payload Too Large`, `RegraNegocioException` em `422 Unprocessable Entity` e erros inesperados em `500`, retornando JSON padronizado (`sucesso`, `erro`, `timestamp`).
+- **Proteção de Uploads e Rate Limiting**: `POST /api/biometria` e `POST /api/eventos/{eventoId}/check-in/facial` aplicam `[RequestSizeLimit]` / `MultipartBodyLengthLimit` de **5 MB**, validação por `ValidadorImagemUpload` (allowlist `image/jpeg`, `image/png`, `image/webp` + assinatura binária *magic bytes*) e políticas de rate limiting por usuário/IP (`BiometriaUpload` e `CheckInFacial`, retornando HTTP `429`).
 - **CORS, HTTPS e Startup**: origens CORS parametrizadas por ambiente (`Cors:OrigensPermitidas` / `CORS_ORIGENS_PERMITIDAS`) com credenciais, Swagger UI habilitado apenas em `Development` (redirecionando `/` → `/swagger`), `UseForwardedHeaders` + `UseHsts` fora de `Development`, `MigrateAsync()` controlado por `Database:AplicarMigrationsNoStartup` e bootstrap idempotente do 1º administrador via `AdminInicial:*`.
 
 ---
@@ -318,8 +328,12 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 
 Serviço stateless em **Python 3.11 + FastAPI** responsável por detectar rostos e extrair embeddings faciais normalizados (L2) de **512 dimensões**, descartando a imagem original em memória.
 
-- **Motor Facial (`app/motor_facial.py`)**: utiliza **InsightFace** com o modelo `buffalo_s` (`CPUExecutionProvider`, `det_size=(640, 640)`) carregado uma única vez no `lifespan` do FastAPI e pré-baixado durante o `docker build`.
-- **Regras de captura**: valida se o upload é `image/*` não vazio, recusa imagens sem rosto ou com mais de um rosto detectado e retorna `vetor` (512 floats) e `confianca_deteccao`.
+- **Motor Facial (`app/motor_facial.py`)**: utiliza **InsightFace** com o modelo `buffalo_s` (`CPUExecutionProvider`, `det_size=(640, 640)`) carregado uma única vez no `lifespan` do FastAPI e pré-baixado durante o `docker build`. Redimensiona imagens maiores que `1280 px` antes da inferência para estabilizar latência e RAM.
+- **Proteção contra abuso de recursos (`app/validacao_imagem.py` e `app/main.py`)**:
+  - Leitura incremental em chunks de 64 KB com corte imediato (`HTTP 413`) acima de `MAX_IMAGE_BYTES` (padrão `5 MB`).
+  - Validação de MIME (`image/jpeg`, `image/png`, `image/webp`), assinatura binária (*magic bytes*) e leitura prévia das dimensões no cabeçalho (`160×160` até `4096×4096` / `16 MP`) **antes** do `cv2.imdecode`, bloqueando *decompression bombs*.
+  - Execução isolada em thread worker (`asyncio.to_thread`), controle de concorrência com `asyncio.Semaphore(MAX_CONCURRENT_INFERENCES)` (`HTTP 503` sob saturação) e timeout configurável via `INFERENCE_TIMEOUT_SECONDS` (`HTTP 504`).
+- **Regras de captura**: recusa imagens corrompidas, sem rosto ou com mais de um rosto detectado e retorna `vetor` (512 floats) e `confianca_deteccao`.
 - **Endpoints**:
   - `GET /` — redireciona automaticamente para `/docs` (somente quando `APP_ENV != production`; em produção `/docs`, `/redoc` e `/openapi.json` ficam desabilitados).
   - `GET /health` — verificação de saúde do serviço.
@@ -363,6 +377,8 @@ Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os princ
 - **`EventoAulaTests`** (4 cenários): reabertura de evento encerrado dentro da janela de tolerância, bloqueio de reabertura após expiração do prazo, bloqueio de exclusão antes do encerramento e validação do limite máximo de caracteres na descrição.
 - **`RegistrarUsuarioUseCaseTests`** (3 cenários): garantia de que payloads tentando enviar `"perfil": 1` no cadastro público sempre criam conta `Participante`, promoção auditável por administrador e bloqueio de autodegradação administrativa.
 - **`ValidadorConfiguracaoSegurancaTests`** (6 cenários): fail-fast em produção contra chave JWT padrão, senha padrão do banco, CORS vazio ou curinga `*`, chave JWT curta (< 32 bytes) e combinação/normalização de origens CORS.
+- **`ValidadorImagemUploadTests`** (12 cenários): imagem vazia, payload acima de 5 MB (`PayloadMuitoGrandeException`), MIME não permitido, texto disfarçado de JPEG, divergência entre *magic bytes* e `Content-Type`, além da aceitação e rebobinamento do stream para JPEG, PNG e WebP válidos.
+- **`vision-service/tests/test_validacao_e_limites.py`** (9 cenários em `pytest`): bloqueio pré-decodificação de *decompression bomb* e imagem abaixo do mínimo, redimensionamento acima de `1280 px`, HTTP `413` por tamanho, HTTP `400` por *magic bytes*/MIME/vazio, HTTP `504` por timeout de inferência, HTTP `503` por saturação de concorrência e sucesso `200` com PNG válido.
 
 ---
 
@@ -443,6 +459,9 @@ A aplicação sobe em `http://localhost:4200` (origem já liberada na política 
 ```bash
 # Backend (.NET)
 dotnet test OlharPresente.slnx
+
+# Microserviço de Visão Computacional (pytest)
+cd vision-service && pip install -r requirements-dev.txt && pytest -v
 
 # Frontend (Vitest)
 cd frontend && npm test
