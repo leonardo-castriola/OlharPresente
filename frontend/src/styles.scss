@@ -1,6 +1,336 @@
-/* You can add global styles to this file, and also import other style files */
+/* ============================================================================
+   OlharPresente — Base Visual e Design Tokens Globais
+   Superfície clara suave para recepção/administração e contraste acessível.
+   ============================================================================ */
+
+:root {
+  /* Superfícies e fundos (cinza-ardósia suave — reduz fadiga visual) */
+  --cor-fundo-app: #f3f5f9;
+  --cor-superficie: #ffffff;
+  --cor-superficie-suave: #f8fafc;
+  --cor-superficie-elevada: #eef2f7;
+
+  /* Textos */
+  --cor-texto-principal: #0f172a;
+  --cor-texto-corpo: #1e293b;
+  --cor-texto-secundario: #475569;
+  --cor-texto-suave: #64748b;
+
+  /* Bordas */
+  --cor-borda: #dce3ee;
+  --cor-borda-forte: #cbd5e1;
+
+  /* Marca e destaque */
+  --cor-primaria: #2563eb;
+  --cor-primaria-hover: #1d4ed8;
+  --cor-primaria-suave: #eff6ff;
+  --cor-primaria-borda: #bfdbfe;
+
+  /* Ação neutra escura */
+  --cor-secundaria: #334155;
+  --cor-secundaria-hover: #1e293b;
+
+  /* Semântica (Sucesso, Aviso, Erro, Info) */
+  --cor-sucesso: #15803d;
+  --cor-sucesso-hover: #166534;
+  --cor-sucesso-fundo: #ecfdf5;
+  --cor-sucesso-borda: #a7f3d0;
+  --cor-sucesso-texto: #065f46;
+
+  --cor-aviso: #d97706;
+  --cor-aviso-hover: #b45309;
+  --cor-aviso-fundo: #fffbeb;
+  --cor-aviso-borda: #fcd34d;
+  --cor-aviso-texto: #92400e;
+
+  --cor-erro: #dc2626;
+  --cor-erro-hover: #b91c1c;
+  --cor-erro-fundo: #fef2f2;
+  --cor-erro-borda: #fecaca;
+  --cor-erro-texto: #991b1b;
+
+  --cor-info-fundo: #eff6ff;
+  --cor-info-borda: #bfdbfe;
+  --cor-info-texto: #1e40af;
+
+  /* Superfícies escuras (câmera / tema escuro do totem) */
+  --cor-escuro-fundo: #0f172a;
+  --cor-escuro-superficie: #1e293b;
+  --cor-escuro-borda: rgba(255, 255, 255, 0.16);
+  --cor-escuro-texto: #f8fafc;
+  --cor-escuro-texto-suave: #cbd5e1;
+
+  /* Tipografia */
+  --fonte-principal: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --fonte-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --altura-linha-base: 1.5;
+
+  /* Raios, sombras e foco */
+  --raio-sm: 6px;
+  --raio-md: 8px;
+  --raio-lg: 12px;
+  --raio-pill: 999px;
+
+  --sombra-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --sombra-elevada: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+  --foco-anel: 0 0 0 3px rgba(37, 99, 235, 0.35);
+
+  --transicao-rapida: 0.15s ease;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
+  min-height: 100%;
+  background-color: var(--cor-fundo-app);
+  color: var(--cor-texto-corpo);
+  font-family: var(--fonte-principal);
+  line-height: var(--altura-linha-base);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Foco de teclado claramente visível em todos os elementos interativos */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 2px;
+  box-shadow: var(--foco-anel);
+}
+
+button {
+  font-family: inherit;
+  transition: background-color var(--transicao-rapida),
+              border-color var(--transicao-rapida),
+              color var(--transicao-rapida),
+              box-shadow var(--transicao-rapida),
+              transform var(--transicao-rapida);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Superfície padrão de cartões */
+.card {
+  background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-lg);
+  padding: 1.35rem;
+  box-shadow: var(--sombra-card);
+  min-width: 0;
+}
+
+/* Botões compartilhados */
+.btn-primario {
+  background: var(--cor-primaria);
+  color: #ffffff;
+  border: 1px solid transparent;
+  padding: 0.65rem 1.05rem;
+  border-radius: var(--raio-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primario:hover:not(:disabled) {
+  background: var(--cor-primaria-hover);
+}
+
+.btn-primario:disabled {
+  background: #94a3b8;
+  opacity: 1;
+}
+
+.btn-secundario {
+  background: var(--cor-secundaria);
+  color: #ffffff;
+  border: 1px solid transparent;
+  padding: 0.6rem 1rem;
+  border-radius: var(--raio-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-secundario:hover:not(:disabled) {
+  background: var(--cor-secundaria-hover);
+}
+
+.btn-secundario:disabled {
+  background: #94a3b8;
+  opacity: 1;
+}
+
+.btn-perigo {
+  background: var(--cor-erro-fundo);
+  color: var(--cor-erro-hover);
+  border: 1px solid var(--cor-erro-borda);
+  padding: 0.65rem 1rem;
+  border-radius: var(--raio-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-perigo:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.btn-sair {
+  background: var(--cor-superficie);
+  color: var(--cor-texto-corpo);
+  border: 1px solid var(--cor-borda-forte);
+  padding: 0.5rem 0.95rem;
+  border-radius: var(--raio-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-sair:hover:not(:disabled) {
+  background: var(--cor-superficie-elevada);
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--cor-primaria);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.25rem 0.4rem;
+  border-radius: var(--raio-sm);
+}
+
+.btn-link:hover:not(:disabled) {
+  background: var(--cor-primaria-suave);
+  color: var(--cor-primaria-hover);
+}
+
+.btn-capturar {
+  flex: 1;
+  background: var(--cor-sucesso);
+  color: #ffffff;
+  border: none;
+  padding: 0.65rem 1rem;
+  border-radius: var(--raio-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-capturar:hover:not(:disabled) {
+  background: var(--cor-sucesso-hover);
+}
+
+.btn-capturar:disabled {
+  background: #94a3b8;
+  opacity: 1;
+}
+
+/* Banners e cards de feedback compartilhados */
+.banner-sucesso {
+  background: var(--cor-sucesso-fundo);
+  color: var(--cor-sucesso-texto);
+  border: 1px solid var(--cor-sucesso-borda);
+  padding: 0.85rem 1rem;
+  border-radius: var(--raio-md);
+  margin-bottom: 1rem;
+  font-weight: 500;
+}
+
+.banner-erro {
+  background: var(--cor-erro-fundo);
+  color: var(--cor-erro-texto);
+  border: 1px solid var(--cor-erro-borda);
+  padding: 0.85rem 1rem;
+  border-radius: var(--raio-md);
+  margin-bottom: 1rem;
+  font-weight: 500;
+}
+
+.card-confirmado {
+  background: var(--cor-sucesso-fundo);
+  border: 1px solid #6ee7b7;
+  color: var(--cor-sucesso-texto);
+  padding: 0.9rem 1rem;
+  border-radius: var(--raio-md);
+  margin-bottom: 1rem;
+}
+
+.card-aviso {
+  background: var(--cor-aviso-fundo);
+  border: 1px solid var(--cor-aviso-borda);
+  color: var(--cor-aviso-texto);
+  padding: 0.9rem 1rem;
+  border-radius: var(--raio-md);
+  margin-bottom: 1rem;
+}
+
+.aviso-portaria {
+  background: var(--cor-info-fundo);
+  color: var(--cor-info-texto);
+  border: 1px solid var(--cor-info-borda);
+  padding: 1rem;
+  border-radius: var(--raio-md);
+  font-size: 0.92rem;
+}
+
+/* Tabela e tags de presença compartilhadas */
+.tabela-presenca {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.tabela-presenca th,
+.tabela-presenca td {
+  text-align: left;
+  padding: 0.7rem 0.6rem;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.tabela-presenca th {
+  color: var(--cor-texto-secundario);
+  font-weight: 600;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.linha-presente {
+  background: #f0fdf4;
+}
+
+.tag-presente {
+  display: inline-block;
+  background: #dcfce7;
+  color: var(--cor-sucesso-hover);
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--raio-pill);
+  font-size: 0.75rem;
+}
+
+.tag-ausente {
+  display: inline-block;
+  background: var(--cor-superficie-elevada);
+  color: var(--cor-texto-secundario);
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--raio-pill);
+  font-size: 0.75rem;
+}
+
+/* Acessibilidade: respeita preferência do sistema por menos movimento */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

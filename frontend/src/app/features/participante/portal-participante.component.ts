@@ -147,19 +147,18 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
     </div>
   `,
   styles: [`
-    .pagina-container { max-width: 1120px; margin: 0 auto; padding: 1.5rem; font-family: system-ui, sans-serif; color: #1e293b; }
-    .topo { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid #e2e8f0; margin-bottom: 1.5rem; }
-    .topo h2 { margin: 0 0 0.25rem; color: #0f172a; }
+    .pagina-container { max-width: 1140px; margin: 0 auto; padding: 1.5rem; }
+    .topo { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid var(--cor-borda); margin-bottom: 1.5rem; }
+    .topo h2 { margin: 0 0 0.25rem; color: var(--cor-texto-principal); }
     .grade-principal { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.5rem; }
     @media (max-width: 860px) { .grade-principal { grid-template-columns: 1fr; } }
-    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-    .card h3 { margin-top: 0; color: #0f172a; }
-    .descricao { font-size: 0.875rem; color: #64748b; line-height: 1.4; }
+    .card h3 { margin-top: 0; color: var(--cor-texto-principal); }
+    .descricao { font-size: 0.875rem; color: var(--cor-texto-secundario); line-height: 1.5; }
     .area-camera {
       width: 100%;
       aspect-ratio: 4 / 3;
-      background: #0f172a;
-      border-radius: 8px;
+      background: var(--cor-escuro-fundo);
+      border-radius: var(--raio-md);
       overflow: hidden;
       display: flex;
       align-items: center;
@@ -167,39 +166,31 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
       margin: 1rem 0;
     }
     video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-    .camera-placeholder { text-align: center; color: #cbd5e1; }
+    .camera-placeholder { text-align: center; color: var(--cor-escuro-texto-suave); }
     .box-termo-lgpd {
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 0.75rem 0.9rem;
-      margin-bottom: 0.85rem;
-      font-size: 0.8rem;
-      color: #334155;
-      line-height: 1.45;
+      background: var(--cor-superficie-suave);
+      border: 1px solid var(--cor-borda-forte);
+      border-radius: var(--raio-md);
+      padding: 0.8rem 0.95rem;
+      margin-bottom: 0.9rem;
+      font-size: 0.82rem;
+      color: var(--cor-texto-corpo);
+      line-height: 1.5;
     }
     .box-termo-lgpd p { margin: 0.35rem 0 0; }
-    .termo-topo { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; color: #0f172a; }
-    .badge-termo { background: #e0f2fe; color: #0369a1; font-weight: 600; font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; }
-    .checkbox-lgpd { display: flex; gap: 0.6rem; align-items: flex-start; font-size: 0.825rem; color: #334155; margin-bottom: 1rem; cursor: pointer; }
+    .termo-topo { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; color: var(--cor-texto-principal); }
+    .badge-termo { background: #e0f2fe; color: #0369a1; font-weight: 600; font-size: 0.72rem; padding: 0.18rem 0.55rem; border-radius: var(--raio-pill); }
+    .checkbox-lgpd { display: flex; gap: 0.6rem; align-items: flex-start; font-size: 0.84rem; color: var(--cor-texto-corpo); margin-bottom: 1rem; cursor: pointer; }
     .acoes-biometria { display: flex; gap: 0.75rem; flex-wrap: wrap; }
-    .btn-primario { background: #2563eb; color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
-    .btn-primario:disabled { background: #94a3b8; cursor: not-allowed; }
-    .btn-secundario { background: #334155; color: #fff; border: none; padding: 0.6rem 1rem; border-radius: 6px; cursor: pointer; }
-    .btn-perigo { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; padding: 0.65rem 1rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
-    .btn-sair { background: transparent; border: 1px solid #cbd5e1; padding: 0.45rem 0.9rem; border-radius: 6px; cursor: pointer; }
-    .btn-link { background: none; border: none; color: #2563eb; font-weight: 600; cursor: pointer; }
     .card-topo { display: flex; justify-content: space-between; align-items: center; }
     .lista-eventos { display: flex; flex-direction: column; gap: 1rem; margin-top: 1rem; }
-    .item-evento { display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; border: 1px solid #e2e8f0; border-radius: 8px; }
-    .item-evento h4 { margin: 0 0 0.25rem; }
-    .meta { margin: 0; font-size: 0.825rem; color: #64748b; }
-    .desc-evento { margin: 0.5rem 0 0; font-size: 0.875rem; line-height: 1.5; text-align: justify; }
+    .item-evento { display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; border: 1px solid var(--cor-borda); border-radius: var(--raio-md); background: var(--cor-superficie); }
+    .item-evento h4 { margin: 0 0 0.25rem; color: var(--cor-texto-principal); }
+    .meta { margin: 0; font-size: 0.825rem; color: var(--cor-texto-suave); }
+    .desc-evento { margin: 0.5rem 0 0; font-size: 0.875rem; line-height: 1.55; text-align: justify; }
     .rodape-evento { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.25rem; }
     .btn-inscrever { white-space: nowrap; flex-shrink: 0; }
-    .badge-vagas { display: inline-block; background: #eff6ff; color: #1d4ed8; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.5rem; border-radius: 4px; }
-    .banner-sucesso { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1.25rem; font-weight: 500; }
-    .banner-erro { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1.25rem; font-weight: 500; }
+    .badge-vagas { display: inline-block; background: var(--cor-primaria-suave); color: var(--cor-primaria-hover); font-size: 0.76rem; font-weight: 600; padding: 0.22rem 0.55rem; border-radius: var(--raio-pill); }
   `]
 })
 export class PortalParticipanteComponent implements OnInit, OnDestroy {
