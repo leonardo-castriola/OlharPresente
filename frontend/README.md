@@ -8,6 +8,9 @@ Aplicação web do sistema **OlharPresente**, construída com **Angular 22**, **
 
 ```text
 frontend/
+├── Dockerfile                                   # Build multi-stage (node:22-alpine -> nginx:alpine)
+├── nginx.conf                                   # Fallback SPA (try_files -> /index.html)
+├── .dockerignore
 ├── angular.json
 ├── package.json
 ├── tsconfig.json
@@ -18,32 +21,33 @@ frontend/
     ├── main.ts
     ├── styles.scss
     ├── environments/
-    │   └── environment.ts                       # URLs da API REST e do Hub SignalR
-    ├── app/
-    │   ├── app.config.ts                        # Providers globais (Router, HttpClient + jwtInterceptor)
-    │   ├── app.routes.ts                        # Rotas da aplicação
-    │   ├── app.ts / app.html / app.scss         # Componente raiz
-    │   ├── app.spec.ts                          # Teste unitário inicial (Vitest)
-    │   ├── core/
-    │   │   ├── guards/
-    │   │   │   └── auth.guard.ts                # authGuard e adminGuard
-    │   │   ├── interceptors/
-    │   │   │   └── jwt.interceptor.ts           # Anexa Authorization: Bearer <token>
-    │   │   ├── models/
-    │   │   │   ├── auth.model.ts                # EnumPerfilUsuario, Login/Registro/AuthResponse
-    │   │   │   ├── biometria-checkin.model.ts   # DTOs de biometria, check-in e SignalR
-    │   │   │   └── evento.model.ts              # EnumStatusEvento, EventoAula e InscritoPresencaDto
-    │   │   └── services/
-    │   │       ├── auth.service.ts              # Autenticação, sessão em localStorage e Signals
-    │   │       ├── biometria.service.ts         # Cadastro (FormData + LGPD) e revogação biométrica
-    │   │       ├── checkin.service.ts           # Check-in facial (FormData) e fallback manual
-    │   │       ├── eventos.service.ts           # Gestão de eventos, inscrições e lista de presenças
-    │   │       └── presenca-signalr.service.ts  # Conexão SignalR (/hubs/presenca) em tempo real
-    │   └── features/
-    │       ├── autenticacao/
-    │       │   └── autenticacao.component.ts    # Tela de login e cadastro de usuários
-    │       └── participante/
-    │           └── portal-participante.component.ts # Portal do participante (webcam LGPD + eventos)
+    │   └── environment.ts                       # URLs da API REST e do Hub SignalR (porta 5295)
+    └── app/
+        ├── app.config.ts                        # Providers globais (Router, HttpClient + jwtInterceptor)
+        ├── app.routes.ts                        # Rotas (/login, /participante, /admin) com guards
+        ├── app.ts                               # Componente raiz (<router-outlet />)
+        ├── core/
+        │   ├── guards/
+        │   │   └── auth.guard.ts                # authGuard e adminGuard
+        │   ├── interceptors/
+        │   │   └── jwt.interceptor.ts           # Anexa Authorization: Bearer <token>
+        │   ├── models/
+        │   │   ├── auth.model.ts                # EnumPerfilUsuario, Login/Registro/AuthResponse
+        │   │   ├── biometria-checkin.model.ts   # DTOs de biometria, check-in e SignalR
+        │   │   └── evento.model.ts              # EnumStatusEvento, EventoAula e InscritoPresencaDto
+        │   └── services/
+        │       ├── auth.service.ts              # Autenticação, sessão em localStorage e Signals
+        │       ├── biometria.service.ts         # Cadastro (FormData + LGPD) e revogação biométrica
+        │       ├── checkin.service.ts           # Check-in facial (FormData) e fallback manual
+        │       ├── eventos.service.ts           # Gestão de eventos, inscrições e lista de presenças
+        │       └── presenca-signalr.service.ts  # Conexão SignalR (/hubs/presenca) em tempo real
+        └── features/
+            ├── admin/
+            │   └── painel-admin.component.ts    # Gestão de eventos, totem facial, fallback e SignalR
+            ├── autenticacao/
+            │   └── autenticacao.component.ts    # Tela de login e cadastro de usuários
+            └── participante/
+                └── portal-participante.component.ts # Portal do participante (webcam LGPD + eventos)
 ```
 
 ---
@@ -69,10 +73,15 @@ frontend/
 
 ---
 
-## Funcionalidades (`src/app/features/`)
+## Funcionalidades (`src/app/features/`) e Rotas (`app.routes.ts`)
 
-- **`AutenticacaoComponent`** (`features/autenticacao/autenticacao.component.ts`): tela *standalone* com abas **Entrar** e **Criar Conta**, formulários reativos tipados (`ReactiveFormsModule`), seleção de perfil (`Participante` ou `Administrador`), exibição de erros e redirecionamento automático para `/admin` ou `/participante`.
-- **`PortalParticipanteComponent`** (`features/participante/portal-participante.component.ts`): painel *standalone* do participante com captura facial via webcam (`getUserMedia` + `<canvas>` JPEG), aceite de consentimento **LGPD**, cadastro e revogação biométrica, além da listagem de eventos/aulas abertos com indicação de vagas e inscrição.
+| Rota | Componente | Proteção | Responsabilidade |
+| --- | --- | --- | --- |
+| `/login` | **`AutenticacaoComponent`** | Pública | Login e cadastro com formulários reativos tipados (`ReactiveFormsModule`), seleção de perfil (`Participante` ou `Administrador`) e redirecionamento automático para `/admin` ou `/participante`. |
+| `/participante` | **`PortalParticipanteComponent`** | `authGuard` | Captura facial via webcam (`getUserMedia` + `<canvas>` JPEG), aceite de consentimento **LGPD**, cadastro/revogação biométrica e inscrição em eventos/aulas abertos. |
+| `/admin` | **`PainelAdminComponent`** | `adminGuard` | Criação e controle de ciclo de vida de eventos (`Abrir Portaria` / `Encerrar`), modo **Totem** com câmera para check-in facial, **fallback manual** por documento/matrícula e lista de presença atualizada em tempo real via **SignalR**. |
+
+Rotas desconhecidas ou raiz (`/` e `**`) redirecionam automaticamente para `/login`.
 
 ---
 
@@ -83,16 +92,26 @@ As URLs de integração com o backend ficam em [`src/environments/environment.ts
 ```ts
 export const environment = {
   production: false,
-  apiUrl: 'http://localhost:5000/api',
-  hubUrl: 'http://localhost:5000/hubs/presenca'
+  apiUrl: 'http://localhost:5295/api',
+  hubUrl: 'http://localhost:5295/hubs/presenca'
 };
 ```
 
-> Ajuste a porta conforme o endereço em que a `OlharPresente.Api` estiver executando (por padrão `http://localhost:5295` via Docker Compose / `launchSettings.json`).
+> Alinhado por padrão à porta `5295` da `OlharPresente.Api` (Docker Compose e `launchSettings.json`).
 
 ---
 
 ## Como Executar
+
+### Via Docker Compose (na raiz do repositório)
+
+```bash
+docker compose up --build
+```
+
+O serviço `frontend-angular` (`olhar-presente-web`) realiza o build de produção em `node:22-alpine`, serve o bundle via `nginx:alpine` com fallback SPA (`nginx.conf`) e expõe a aplicação em `http://localhost:4200`.
+
+### Localmente com Node.js / npm
 
 Pré-requisitos: **Node.js** e **npm**.
 

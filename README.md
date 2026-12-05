@@ -6,12 +6,12 @@ Sistema de controle de presença em eventos e aulas por meio de **reconhecimento
 
 ## Visão Geral da Arquitetura
 
-A solução (`OlharPresente.slnx`) combina um backend em camadas DDD, um microserviço dedicado de visão computacional (`vision-service`), uma aplicação frontend web em **Angular 22** (`frontend/`) e orquestração de backend via **Docker Compose**.
+A solução (`OlharPresente.slnx`) combina um backend em camadas DDD, um microserviço dedicado de visão computacional (`vision-service`), uma aplicação frontend web em **Angular 22** (`frontend/`) e orquestração completa da stack via **Docker Compose**.
 
 ```text
 OlharPresente/
 ├── OlharPresente.slnx
-├── docker-compose.yml               # Orquestração (PostgreSQL/pgvector, Vision Service, API e pgAdmin)
+├── docker-compose.yml               # Orquestração completa (PostgreSQL/pgvector, Vision, API, Frontend e pgAdmin)
 ├── .env.example                     # Modelo de variáveis de ambiente
 ├── .dockerignore
 ├── OlharPresente.Domain/            # Entidades, enums, interfaces, exceções e regras de negócio
@@ -112,7 +112,10 @@ OlharPresente/
 │       ├── main.py
 │       ├── motor_facial.py
 │       └── schemas.py
-└── frontend/                        # Aplicação Web em Angular 22 + SignalR
+└── frontend/                        # Aplicação Web em Angular 22 + SignalR + Nginx
+    ├── Dockerfile
+    ├── nginx.conf
+    ├── .dockerignore
     ├── angular.json
     ├── package.json
     ├── README.md
@@ -122,7 +125,7 @@ OlharPresente/
         └── app/
             ├── app.config.ts
             ├── app.routes.ts
-            ├── app.ts / app.html / app.scss / app.spec.ts
+            ├── app.ts
             ├── core/
             │   ├── guards/
             │   │   └── auth.guard.ts
@@ -139,6 +142,8 @@ OlharPresente/
             │       ├── eventos.service.ts
             │       └── presenca-signalr.service.ts
             └── features/
+                ├── admin/
+                │   └── painel-admin.component.ts
                 ├── autenticacao/
                 │   └── autenticacao.component.ts
                 └── participante/
@@ -323,10 +328,12 @@ Aplicação SPA em **Angular 22** (`olhar-presente-web`) estruturada com compone
   - **`jwtInterceptor`**: anexa automaticamente o header `Authorization: Bearer <token>` nas requisições HTTP (registrado em `app.config.ts`).
   - **`authGuard` e `adminGuard`**: protegem rotas autenticadas e rotas restritas ao perfil `Administrador`.
 
-### Funcionalidades (`frontend/src/app/features/`)
+### Funcionalidades (`frontend/src/app/features/`) e Rotas (`app.routes.ts`)
 
-- **`AutenticacaoComponent`**: tela de login e cadastro com formulários reativos, seleção de perfil (`Participante` / `Administrador`) e redirecionamento automático conforme o perfil autenticado.
-- **`PortalParticipanteComponent`**: portal do participante com captura facial via webcam (`getUserMedia` + `<canvas>`), consentimento **LGPD**, cadastro/revogação biométrica, listagem de eventos abertos e inscrição.
+- **`/login` — `AutenticacaoComponent`**: tela de login e cadastro com formulários reativos, seleção de perfil (`Participante` / `Administrador`) e redirecionamento automático conforme o perfil autenticado.
+- **`/participante` — `PortalParticipanteComponent`** (`authGuard`): portal do participante com captura facial via webcam (`getUserMedia` + `<canvas>`), consentimento **LGPD**, cadastro/revogação biométrica, listagem de eventos abertos e inscrição.
+- **`/admin` — `PainelAdminComponent`** (`adminGuard`): painel administrativo completo com criação de eventos, controle de portaria (`Abrir Portaria` / `Encerrar`), **Totem de check-in facial** via webcam, **fallback manual** por CPF/matrícula e tabela de presença atualizada em tempo real via **SignalR**.
+- **Containerização**: `frontend/Dockerfile` multi-stage (`node:22-alpine` → `nginx:alpine`) com `frontend/nginx.conf` (fallback SPA `try_files`) integrado ao `docker-compose.yml` no serviço `frontend-angular` (`http://localhost:4200`).
 
 ---
 
@@ -363,7 +370,7 @@ cd OlharPresente
 # Crie o .env local a partir do exemplo (ajuste senhas se desejar)
 cp .env.example .env
 
-# Sobe toda a stack: PostgreSQL (pgvector) + Vision Service + API (.NET 11 com migrations automáticas)
+# Sobe toda a stack: PostgreSQL (pgvector) + Vision Service + API (.NET 11) + Frontend (Angular/Nginx)
 docker compose up --build
 
 # Opcional: subir também o pgAdmin (profile tools)
@@ -374,6 +381,7 @@ Serviços expostos por padrão:
 
 | Serviço | URL / Porta | Observação |
 | --- | --- | --- |
+| **Frontend Web (Angular + Nginx)** | `http://localhost:4200` | SPA completa (`/login`, `/participante`, `/admin`) com fallback SPA no Nginx |
 | **API + Swagger UI** | `http://localhost:5295` | Redireciona `/` → `/swagger`; migrations aplicadas automaticamente no startup |
 | **Vision Service** | `http://localhost:8000` | Redireciona `/` → `/docs` (FastAPI + InsightFace `buffalo_s`; healthcheck em `/health`) |
 | **PostgreSQL + pgvector** | `localhost:5432` | Banco `olhar_presente_db` (protocolo PostgreSQL, sem interface HTTP) |
@@ -426,6 +434,6 @@ cd frontend && npm test
 - [x] Microserviço `vision-service` (Python + FastAPI + InsightFace `buffalo_s`) e orquestração completa via `docker-compose.yml`
 - [x] Testes unitários dos casos de uso críticos (`CadastrarBiometriaUseCase` e `RealizarCheckInFacialUseCase` com xUnit + NSubstitute)
 - [x] Estrutura inicial do frontend Angular 22 e camada `app/core/` (models, services REST, SignalR, `jwtInterceptor` e guards de rota)
-- [x] Telas de autenticação (`AutenticacaoComponent`) e portal do participante com captura biométrica via webcam e inscrição em eventos (`PortalParticipanteComponent`)
-- [ ] Painel administrativo, totem de check-in facial e configuração das rotas em `app.routes.ts`
+- [x] Telas e rotas do frontend web: autenticação (`/login`), portal do participante com webcam LGPD (`/participante`) e painel administrativo com totem facial, fallback manual e SignalR em tempo real (`/admin`)
+- [x] Dockerização completa do frontend (`frontend/Dockerfile`, `nginx.conf` e serviço `frontend-angular` no `docker-compose.yml`)
 - [ ] Expansão da cobertura de testes unitários para demais casos de uso, entidades de domínio e frontend
