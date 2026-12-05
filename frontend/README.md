@@ -9,7 +9,7 @@ Aplicação web do sistema **OlharPresente**, construída com **Angular 22**, **
 ```text
 frontend/
 ├── Dockerfile                                   # Build multi-stage (node:22-alpine -> nginx:alpine)
-├── nginx.conf                                   # Fallback SPA (try_files -> /index.html)
+├── nginx.conf                                   # Fallback SPA (try_files) e headers de segurança HTTP
 ├── .dockerignore
 ├── angular.json
 ├── package.json
