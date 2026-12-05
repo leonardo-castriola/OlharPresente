@@ -19,7 +19,7 @@ frontend/
 └── src/
     ├── index.html
     ├── main.ts
-    ├── styles.scss
+    ├── styles.scss                                # Tokens CSS globais, base clara suave, componentes compartilhados e acessibilidade
     ├── environments/
     │   ├── environment.ts                       # Desenvolvimento local (`npm start` -> http://localhost:5295)
     │   └── environment.prod.ts                  # Produção/Docker (caminhos relativos `/api` e `/hubs/presenca`)
