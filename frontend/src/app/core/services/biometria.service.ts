@@ -1,12 +1,19 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { CadastroBiometriaResponse } from '../models/biometria-checkin.model';
+import {
+  CadastroBiometriaResponse,
+  TermoConsentimentoBiometriaResponse
+} from '../models/biometria-checkin.model';
 
 @Injectable({ providedIn: 'root' })
 export class BiometriaService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/biometria`;
+
+  obterTermoAtual() {
+    return this.http.get<TermoConsentimentoBiometriaResponse>(`${this.baseUrl}/termo-atual`);
+  }
 
   cadastrarBiometria(consentimentoLgpdAceito: boolean, imagemBlob: Blob) {
     const formData = new FormData();

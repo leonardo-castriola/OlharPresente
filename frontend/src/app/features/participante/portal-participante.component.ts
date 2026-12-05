@@ -12,6 +12,7 @@ import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { BiometriaService } from '../../core/services/biometria.service';
 import { EventosService } from '../../core/services/eventos.service';
+import { TermoConsentimentoBiometriaResponse } from '../../core/models/biometria-checkin.model';
 import { EventoAulaResponse } from '../../core/models/evento.model';
 
 @Component({
@@ -57,10 +58,23 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
             }
           </div>
 
+          @if (termoLgpd(); as termo) {
+            <div class="box-termo-lgpd">
+              <div class="termo-topo">
+                <strong>Termo de Consentimento Biométrico</strong>
+                <span class="badge-termo">Versão {{ termo.versaoTermo }} • Retenção: {{ termo.diasRetencao }} dias</span>
+              </div>
+              <p><strong>Finalidade:</strong> {{ termo.finalidadeTratamento }}</p>
+              <p>{{ termo.avisoDescarteImagem }} {{ termo.avisoRevogacao }}</p>
+            </div>
+          }
+
           <label class="checkbox-lgpd">
             <input type="checkbox" [(ngModel)]="consentimentoLgpd" />
             <span>
-              Concordo com o processamento do meu vetor facial exclusivamente para controle de
+              Li e concordo com o Termo de Consentimento Biométrico
+              @if (termoLgpd(); as termo) { (versão {{ termo.versaoTermo }}) }
+              para processamento do meu vetor facial exclusivamente para controle de
               presença nos eventos inscritos (LGPD).
             </span>
           </label>
@@ -154,6 +168,19 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
     }
     video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
     .camera-placeholder { text-align: center; color: #cbd5e1; }
+    .box-termo-lgpd {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 0.75rem 0.9rem;
+      margin-bottom: 0.85rem;
+      font-size: 0.8rem;
+      color: #334155;
+      line-height: 1.45;
+    }
+    .box-termo-lgpd p { margin: 0.35rem 0 0; }
+    .termo-topo { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; color: #0f172a; }
+    .badge-termo { background: #e0f2fe; color: #0369a1; font-weight: 600; font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; }
     .checkbox-lgpd { display: flex; gap: 0.6rem; align-items: flex-start; font-size: 0.825rem; color: #334155; margin-bottom: 1rem; cursor: pointer; }
     .acoes-biometria { display: flex; gap: 0.75rem; flex-wrap: wrap; }
     .btn-primario { background: #2563eb; color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
@@ -188,12 +215,32 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
   readonly processandoBiometria = signal(false);
   readonly carregandoEventos = signal(false);
   readonly eventos = signal<EventoAulaResponse[]>([]);
+  readonly termoLgpd = signal<TermoConsentimentoBiometriaResponse | null>(null);
   readonly feedbackGlobal = signal<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
 
   consentimentoLgpd = false;
 
   ngOnInit(): void {
+    this.carregarTermoLgpd();
     this.carregarEventos();
+  }
+
+  private carregarTermoLgpd(): void {
+    this.biometriaService.obterTermoAtual().subscribe({
+      next: (termo) => this.termoLgpd.set(termo),
+      error: () => {
+        this.termoLgpd.set({
+          versaoTermo: '1.0',
+          finalidadeTratamento:
+            'Identificação biométrica por vetor facial (512 dimensões) exclusivamente para controle de presença nos eventos e aulas em que o titular estiver inscrito.',
+          diasRetencao: 365,
+          avisoDescarteImagem:
+            'A fotografia capturada é descartada imediatamente em memória após a extração do vetor matemático de 512 dimensões.',
+          avisoRevogacao:
+            'O vetor facial pode ser revogado e excluído a qualquer momento pelo titular.'
+        });
+      }
+    });
   }
 
   ngOnDestroy(): void {
