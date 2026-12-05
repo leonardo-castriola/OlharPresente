@@ -57,6 +57,7 @@ OlharPresente/
 │   │   ├── IServicoTokenJwt.cs
 │   │   └── IServicoVisaoComputacional.cs
 │   ├── Security/
+│   │   ├── ConfiguracaoProxyReverso.cs
 │   │   ├── LimitesUploadImagemOptions.cs
 │   │   ├── PoliticaRetencaoBiometriaOptions.cs
 │   │   ├── ValidadorConfiguracaoSeguranca.cs
@@ -118,7 +119,8 @@ OlharPresente/
 │   │   └── UsuariosController.cs
 │   ├── Extensions/
 │   │   ├── AdminBootstrapExtensions.cs
-│   │   └── ClaimsPrincipalExtensions.cs
+│   │   ├── ClaimsPrincipalExtensions.cs
+│   │   └── ProxyReversoExtensions.cs
 │   ├── Hubs/
 │   │   ├── PresencaHub.cs
 │   │   └── NotificadorPresencaSignalR.cs
@@ -132,6 +134,7 @@ OlharPresente/
 │   ├── Domain/
 │   │   └── EventoAulaTests.cs
 │   ├── Security/
+│   │   ├── ConfiguracaoProxyReversoTests.cs
 │   │   ├── ValidadorConfiguracaoSegurancaTests.cs
 │   │   └── ValidadorImagemUploadTests.cs
 │   └── UseCases/
@@ -339,7 +342,8 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 - **Hub em Tempo Real (`/hubs/presenca`)**: restrito a `Administrador`, aceita token JWT via query string (`?access_token=...`), agrupa conexões por evento (`EntrarNoGrupoEvento` / `SairDoGrupoEvento` no grupo `evento-{eventoAulaId}`) e envia o evento `ReceberNovoCheckIn` via `NotificadorPresencaSignalR`.
 - **Tratamento Global de Erros (`TratamentoExcecoesMiddleware`)**: traduz `PayloadMuitoGrandeException` / HTTP `413` em `413 Payload Too Large`, `ConflitoUnicidadeException` em `409 Conflict`, `RegraNegocioException` em `422 Unprocessable Entity` e erros inesperados em `500`, retornando JSON padronizado (`sucesso`, `erro`, `timestamp`).
 - **Proteção de Uploads e Rate Limiting**: `POST /api/biometria` e `POST /api/eventos/{eventoId}/check-in/facial` aplicam `[RequestSizeLimit]` / `MultipartBodyLengthLimit` de **5 MB**, validação por `ValidadorImagemUpload` (allowlist `image/jpeg`, `image/png`, `image/webp` + assinatura binária *magic bytes*) e políticas de rate limiting por usuário/IP (`BiometriaUpload` e `CheckInFacial`, retornando HTTP `429`).
-- **CORS, HTTPS e Startup**: origens CORS parametrizadas por ambiente (`Cors:OrigensPermitidas` / `CORS_ORIGENS_PERMITIDAS`) com credenciais, Swagger UI habilitado apenas em `Development` (redirecionando `/` → `/swagger`), `UseForwardedHeaders` + `UseHsts` fora de `Development`, `MigrateAsync()` controlado por `Database:AplicarMigrationsNoStartup` e bootstrap idempotente do 1º administrador via `AdminInicial:*`.
+- **CORS, Proxy Reverso TLS, Healthcheck e Startup**: origens CORS parametrizadas por ambiente (`Cors:OrigensPermitidas` / `CORS_ORIGENS_PERMITIDAS`) com credenciais, Swagger UI habilitado apenas em `Development` (redirecionando `/` → `/swagger`), `ForwardedHeaders` configurável com `KnownProxies` / `KnownIPNetworks` (`ProxyReversoExtensions` via `PROXY_REDES_CONFIAVEIS` e `PROXY_PROXIES_CONFIAVEIS`), `UseHsts` fora de `Development`, endpoints de saúde (`GET /health` com verificação de PostgreSQL + `GET /health/live`), `MigrateAsync()` controlado por `Database:AplicarMigrationsNoStartup` e bootstrap idempotente do 1º administrador via `AdminInicial:*`.
+- **Limites de Container em Produção (`docker-compose.prod.yml`)**: define `mem_limit` e `cpus` configuráveis por ambiente para `postgres`, `vision-service` (padrão `2g` / `2.0` CPUs), `api` e `frontend-angular`, além de `healthcheck` na API antes da subida do frontend.
 
 ---
 
@@ -399,6 +403,7 @@ Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os princ
 - **`EventoAulaTests`** (4 cenários): reabertura de evento encerrado dentro da janela de tolerância, bloqueio de reabertura após expiração do prazo, bloqueio de exclusão antes do encerramento e validação do limite máximo de caracteres na descrição.
 - **`RegistrarUsuarioUseCaseTests`** (3 cenários): garantia de que payloads tentando enviar `"perfil": 1` no cadastro público sempre criam conta `Participante`, promoção auditável por administrador e bloqueio de autodegradação administrativa.
 - **`ValidadorConfiguracaoSegurancaTests`** (6 cenários): fail-fast em produção contra chave JWT padrão, senha padrão do banco, CORS vazio ou curinga `*`, chave JWT curta (< 32 bytes) e combinação/normalização de origens CORS.
+- **`ConfiguracaoProxyReversoTests`** (4 cenários): parsing e fail-fast para IPs (`ProxiesConfiaveisCsv`) e redes CIDR (`RedesConfiaveisCsv`) usadas em `ForwardedHeaders`.
 - **`ValidadorImagemUploadTests`** (12 cenários): imagem vazia, payload acima de 5 MB (`PayloadMuitoGrandeException`), MIME não permitido, texto disfarçado de JPEG, divergência entre *magic bytes* e `Content-Type`, além da aceitação e rebobinamento do stream para JPEG, PNG e WebP válidos.
 - **`vision-service/tests/test_validacao_e_limites.py`** (9 cenários em `pytest`): bloqueio pré-decodificação de *decompression bomb* e imagem abaixo do mínimo, redimensionamento acima de `1280 px`, HTTP `413` por tamanho, HTTP `400` por *magic bytes*/MIME/vazio, HTTP `504` por timeout de inferência, HTTP `503` por saturação de concorrência e sucesso `200` com PNG válido.
 
