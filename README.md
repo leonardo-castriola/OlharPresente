@@ -11,8 +11,10 @@ A solução (`OlharPresente.slnx`) combina um backend em camadas DDD, um microse
 ```text
 OlharPresente/
 ├── OlharPresente.slnx
-├── docker-compose.yml               # Orquestração completa (PostgreSQL/pgvector, Vision, API, Frontend e pgAdmin)
-├── .env.example                     # Modelo de variáveis de ambiente
+├── docker-compose.yml               # Base comum da stack (segura por padrão, sem segredos nem portas internas)
+├── docker-compose.override.yml      # Override de desenvolvimento local (Swagger, portas locais e pgAdmin)
+├── docker-compose.prod.yml          # Override de produção (fail-fast de segredos, sem pgAdmin/portas internas)
+├── .env.example                     # Modelo de variáveis de ambiente com placeholders seguros
 ├── .dockerignore
 ├── OlharPresente.Domain/            # Entidades, enums, interfaces, exceções e regras de negócio
 │   ├── Entities/
@@ -47,6 +49,8 @@ OlharPresente/
 │   │   ├── IServicoCriptografiaSenha.cs
 │   │   ├── IServicoTokenJwt.cs
 │   │   └── IServicoVisaoComputacional.cs
+│   ├── Security/
+│   │   └── ValidadorConfiguracaoSeguranca.cs
 │   └── UseCases/
 │       ├── Autenticacao/
 │       │   ├── AlterarPerfilUsuarioUseCase.cs
@@ -106,10 +110,13 @@ OlharPresente/
 │   │   └── TratamentoExcecoesMiddleware.cs
 │   ├── Dockerfile
 │   ├── Program.cs
-│   └── appsettings.json
+│   ├── appsettings.json
+│   └── appsettings.Development.json
 ├── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + NSubstitute + Coverlet)
 │   ├── Domain/
 │   │   └── EventoAulaTests.cs
+│   ├── Security/
+│   │   └── ValidadorConfiguracaoSegurancaTests.cs
 │   └── UseCases/
 │       ├── CadastrarBiometriaUseCaseTests.cs
 │       ├── RealizarCheckInFacialUseCaseTests.cs
@@ -264,23 +271,11 @@ A camada `OlharPresente.Infrastructure` implementa persistência relacional e ve
 - **`ClienteVisaoComputacionalHttp`**: envia imagens em `multipart/form-data` (campo `imagem`) para `POST /api/v1/vetores/extrair` com `HttpClient` configurado com `AddStandardResilienceHandler()` e timeout de 15 segundos, tratando indisponibilidade/timeout com orientação para check-in manual.
 - **`GeradorRelatorioEventoPdf`**: utiliza **QuestPDF** (licença Community) para compor relatórios A4 com cabeçalho institucional, dados completos do evento, cards de KPIs de presença (inscritos, presentes, ausentes, taxa de presença, facial vs. manual) e tabela paginada de participantes no fuso de Brasília.
 
-### Configurações (`appsettings.json`)
+### Configurações por Ambiente (`appsettings.json` e `appsettings.Development.json`)
 
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Host=localhost;Port=5432;Database=olhar_presente_db;Username=olhar_admin;Password=olhar_senha_segura"
-  },
-  "Jwt": {
-    "ChaveSecreta": "sua-chave-secreta-com-pelo-menos-32-caracteres",
-    "Emissor": "OlharPresente.Api",
-    "Audiencia": "OlharPresente.Web"
-  },
-  "ServicosExternos": {
-    "VisionServiceUrl": "http://localhost:8000"
-  }
-}
-```
+- **`appsettings.json`** (base limpa, sem segredos): define apenas estrutura vazia para `ConnectionStrings:DefaultConnection`, `Jwt:ChaveSecreta`, `Cors:OrigensPermitidas` e `Database:AplicarMigrationsNoStartup: false`.
+- **`appsettings.Development.json`** (desenvolvimento local): fornece valores descartáveis para rodar localmente (`http://localhost:4200` no CORS e migrations automáticas no startup).
+- **Validação *fail-fast* (`ValidadorConfiguracaoSeguranca`)**: na inicialização da API (`Program.cs`), exige `Jwt:ChaveSecreta` com mínimo de 32 bytes e, fora de `Development`, bloqueia o startup caso haja segredos/senhas padrão, ausência de `Cors:OrigensPermitidas` ou curinga `*`. Em produção também habilita `UseForwardedHeaders`, `UseHsts` e redirecionamento HTTPS configurável.
 
 ---
 
@@ -315,7 +310,7 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 
 - **Hub em Tempo Real (`/hubs/presenca`)**: restrito a `Administrador`, aceita token JWT via query string (`?access_token=...`), agrupa conexões por evento (`EntrarNoGrupoEvento` / `SairDoGrupoEvento` no grupo `evento-{eventoAulaId}`) e envia o evento `ReceberNovoCheckIn` via `NotificadorPresencaSignalR`.
 - **Tratamento Global de Erros (`TratamentoExcecoesMiddleware`)**: traduz `RegraNegocioException` em HTTP `422 Unprocessable Entity` e erros inesperados em HTTP `500`, retornando JSON padronizado (`sucesso`, `erro`, `timestamp`).
-- **CORS e Startup**: política `CorsAngular` liberada para `http://localhost:4200` com credenciais, Swagger UI com suporte a autenticação `Bearer` em desenvolvimento (com redirecionamento automático de `/` para `/swagger`) e aplicação automática de migrations (`db.Database.MigrateAsync()`) na inicialização.
+- **CORS, HTTPS e Startup**: origens CORS parametrizadas por ambiente (`Cors:OrigensPermitidas` / `CORS_ORIGENS_PERMITIDAS`) com credenciais, Swagger UI habilitado apenas em `Development` (redirecionando `/` → `/swagger`), `UseForwardedHeaders` + `UseHsts` fora de `Development`, `MigrateAsync()` controlado por `Database:AplicarMigrationsNoStartup` e bootstrap idempotente do 1º administrador via `AdminInicial:*`.
 
 ---
 
@@ -326,7 +321,7 @@ Serviço stateless em **Python 3.11 + FastAPI** responsável por detectar rostos
 - **Motor Facial (`app/motor_facial.py`)**: utiliza **InsightFace** com o modelo `buffalo_s` (`CPUExecutionProvider`, `det_size=(640, 640)`) carregado uma única vez no `lifespan` do FastAPI e pré-baixado durante o `docker build`.
 - **Regras de captura**: valida se o upload é `image/*` não vazio, recusa imagens sem rosto ou com mais de um rosto detectado e retorna `vetor` (512 floats) e `confianca_deteccao`.
 - **Endpoints**:
-  - `GET /` — redireciona automaticamente para `/docs` (Swagger UI do FastAPI).
+  - `GET /` — redireciona automaticamente para `/docs` (somente quando `APP_ENV != production`; em produção `/docs`, `/redoc` e `/openapi.json` ficam desabilitados).
   - `GET /health` — verificação de saúde do serviço.
   - `POST /api/v1/vetores/extrair` — recebe `imagem` (`multipart/form-data`) e retorna `ExtracaoVetorResponse`.
 
@@ -367,6 +362,7 @@ Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os princ
 - **`RealizarCheckInFacialUseCaseTests`** (5 cenários): bloqueio quando o evento não está `EmAndamento`, rosto não reconhecido/não inscrito, registro de presença com notificação em tempo real, idempotência sem duplicar registro ou renotificar e bloqueio para inscrição cancelada.
 - **`EventoAulaTests`** (4 cenários): reabertura de evento encerrado dentro da janela de tolerância, bloqueio de reabertura após expiração do prazo, bloqueio de exclusão antes do encerramento e validação do limite máximo de caracteres na descrição.
 - **`RegistrarUsuarioUseCaseTests`** (3 cenários): garantia de que payloads tentando enviar `"perfil": 1` no cadastro público sempre criam conta `Participante`, promoção auditável por administrador e bloqueio de autodegradação administrativa.
+- **`ValidadorConfiguracaoSegurancaTests`** (6 cenários): fail-fast em produção contra chave JWT padrão, senha padrão do banco, CORS vazio ou curinga `*`, chave JWT curta (< 32 bytes) e combinação/normalização de origens CORS.
 
 ---
 
@@ -383,7 +379,7 @@ Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os princ
 
 ## Como Executar Localmente
 
-### Opção 1: Docker Compose (Recomendado)
+### Opção 1: Docker Compose — Desenvolvimento Local (Recomendado)
 
 Pré-requisito: [Docker Desktop](https://www.docker.com/products/docker-desktop/) (ou Docker Engine + Compose).
 
@@ -391,12 +387,22 @@ Pré-requisito: [Docker Desktop](https://www.docker.com/products/docker-desktop/
 git clone https://github.com/leonardo-castriola/OlharPresente.git
 cd OlharPresente
 
-# Crie o .env local a partir do exemplo (ajuste senhas se desejar)
-cp .env.example .env
-
-# Sobe toda a stack: PostgreSQL (pgvector) + Vision Service + API (.NET 11) + Frontend (Angular/Nginx) + pgAdmin 4
+# Sobe toda a stack local (carrega automaticamente docker-compose.yml + docker-compose.override.yml)
 docker compose up --build
 ```
+
+### Produção com Docker Compose
+
+Em produção, ignore o `docker-compose.override.yml` e forneça os segredos obrigatórios via `.env` (a partir do `.env.example`, substituindo todos os placeholders):
+
+```bash
+cp .env.example .env
+# Edite o .env com senhas fortes, JWT aleatório (ex: openssl rand -base64 48) e CORS_ORIGENS_PERMITIDAS
+
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+> Em produção, `ASPNETCORE_ENVIRONMENT=Production` e `APP_ENV=production` desabilitam Swagger (`/swagger` e `/docs`), não expõem PostgreSQL, `vision-service` nem `pgAdmin` ao host e aplicam fail-fast caso falte algum segredo obrigatório. Recomenda-se terminar HTTPS/TLS em um reverse proxy à frente dos containers.
 
 Serviços expostos por padrão:
 
