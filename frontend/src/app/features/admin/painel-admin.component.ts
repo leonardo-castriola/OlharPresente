@@ -197,6 +197,11 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                           Encerrar
                         </button>
                       }
+                      @if (ev.status === EnumStatusEvento.Encerrado && podeReabrirEvento(ev)) {
+                        <button type="button" class="btn-reabrir" (click)="reabrirEvento(ev)">
+                          Reabrir
+                        </button>
+                      }
                     </div>
                   </div>
                 }
@@ -222,22 +227,48 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                 <div class="acoes-evento">
                   <button
                     type="button"
+                    class="btn-pdf"
+                    [disabled]="gerandoPdf() || excluindoEvento()"
+                    (click)="exportarRelatorioPdf(evento)">
+                    {{ gerandoPdf() ? 'Gerando PDF...' : 'Relatório PDF' }}
+                  </button>
+                  <button
+                    type="button"
                     class="btn-editar"
-                    [disabled]="excluindoEvento()"
+                    [disabled]="excluindoEvento() || evento.status === EnumStatusEvento.Encerrado || evento.status === EnumStatusEvento.Cancelado"
+                    [title]="evento.status === EnumStatusEvento.Encerrado || evento.status === EnumStatusEvento.Cancelado ? 'Eventos encerrados ou cancelados não podem ser alterados' : 'Alterar dados do evento'"
                     (click)="iniciarEdicaoEvento(evento)">
                     Alterar Dados
                   </button>
                   <button
                     type="button"
                     class="btn-excluir"
-                    [disabled]="excluindoEvento()"
+                    [disabled]="excluindoEvento() || evento.status !== EnumStatusEvento.Encerrado"
+                    [title]="evento.status !== EnumStatusEvento.Encerrado ? 'Os dados só podem ser excluídos após encerrar o evento' : 'Excluir permanentemente os dados deste evento'"
                     (click)="excluirEvento(evento)">
                     {{ excluindoEvento() ? 'Excluindo...' : 'Excluir Evento' }}
                   </button>
                 </div>
               </div>
 
-              @if (evento.status !== EnumStatusEvento.EmAndamento) {
+              @if (evento.status === EnumStatusEvento.Encerrado) {
+                <div class="aviso-portaria aviso-encerrado">
+                  @if (podeReabrirEvento(evento)) {
+                    <span>
+                      Evento <strong>encerrado</strong> (ainda dentro do prazo limite de validação de presença).
+                      Você pode <strong>reabrir a portaria</strong>, baixar o <strong>Relatório PDF</strong> ou excluir os dados.
+                    </span>
+                    <button type="button" class="btn-reabrir" (click)="reabrirEvento(evento)">
+                      Reabrir Portaria
+                    </button>
+                  } @else {
+                    <span>
+                      Evento <strong>encerrado</strong> (prazo de validação de presença expirado).
+                      Você pode baixar o <strong>Relatório PDF</strong> final ou, se desejar, excluir permanentemente os dados deste evento.
+                    </span>
+                  }
+                </div>
+              } @else if (evento.status !== EnumStatusEvento.EmAndamento) {
                 <div class="aviso-portaria">
                   Clique em <strong>Abrir Portaria</strong> neste evento para liberar o check-in facial e manual.
                 </div>
@@ -386,16 +417,21 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
     .status-badge[data-status="2"] { background: #dcfce7; color: #166534; }
     .btn-iniciar { background: #16a34a; color: #fff; border: none; padding: 0.4rem 0.65rem; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
     .btn-encerrar { background: #dc2626; color: #fff; border: none; padding: 0.4rem 0.65rem; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+    .btn-reabrir { background: #d97706; color: #fff; border: none; padding: 0.45rem 0.75rem; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .btn-reabrir:hover { background: #b45309; }
+    .aviso-encerrado { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
     .topo-operacao { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
     .acoes-formulario { display: flex; gap: 0.5rem; }
     .acoes-formulario .btn-primario { flex: 1; }
     .btn-cancelar { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 0.65rem 0.9rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
     .acoes-evento { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .btn-pdf { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 0.45rem 0.8rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-pdf:hover:not(:disabled) { background: #dcfce7; }
     .btn-editar { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 0.45rem 0.8rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
     .btn-editar:hover:not(:disabled) { background: #dbeafe; }
     .btn-excluir { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 0.45rem 0.8rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
     .btn-excluir:hover:not(:disabled) { background: #fee2e2; }
-    .btn-editar:disabled, .btn-excluir:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-pdf:disabled, .btn-editar:disabled, .btn-excluir:disabled { opacity: 0.6; cursor: not-allowed; }
     .banner-sucesso { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 0.85rem; border-radius: 8px; margin-bottom: 1rem; font-weight: 500; }
     .signalr-status { font-size: 0.78rem; font-weight: 600; color: #94a3b8; }
     .signalr-status.online { color: #16a34a; }
@@ -439,6 +475,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   readonly inscritos = signal<InscritoPresencaDto[]>([]);
   readonly salvandoEvento = signal(false);
   readonly excluindoEvento = signal(false);
+  readonly gerandoPdf = signal(false);
   readonly cameraTotemAtiva = signal(false);
   readonly validandoRosto = signal(false);
   readonly ultimoResultadoCheckIn = signal<CheckInResponse | null>(null);
@@ -497,7 +534,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   }
 
   carregarEventos(): void {
-    this.eventosService.listarAbertos().subscribe({
+    this.eventosService.listarTodosAdmin().subscribe({
       next: (lista) => this.eventos.set(lista)
     });
   }
@@ -574,7 +611,45 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     this.resetarFormularioEvento();
   }
 
+  exportarRelatorioPdf(evento: EventoAulaResponse): void {
+    this.gerandoPdf.set(true);
+    this.mensagemErro.set(null);
+
+    this.eventosService.baixarRelatorioPdf(evento.id).subscribe({
+      next: (blob) => {
+        this.gerandoPdf.set(false);
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `relatorio-${this.gerarSlug(evento.titulo)}.pdf`;
+        link.click();
+        window.URL.revokeObjectURL(url);
+      },
+      error: () => {
+        this.gerandoPdf.set(false);
+        this.mensagemErro.set('Não foi possível gerar o relatório em PDF deste evento.');
+      }
+    });
+  }
+
+  private gerarSlug(texto: string): string {
+    return (
+      texto
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 50) || 'evento'
+    );
+  }
+
   async excluirEvento(evento: EventoAulaResponse): Promise<void> {
+    if (evento.status !== EnumStatusEvento.Encerrado) {
+      this.mensagemErro.set('Os dados do evento só podem ser excluídos após o encerramento do evento.');
+      return;
+    }
+
     const confirmou = window.confirm(
       `Tem certeza que deseja excluir o evento "${evento.titulo}"? Todas as inscrições e presenças vinculadas também serão removidas.`
     );
@@ -654,15 +729,43 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   }
 
   encerrarEvento(evento: EventoAulaResponse): void {
+    this.mensagemErro.set(null);
+    this.mensagemSucesso.set(null);
     this.eventosService.encerrar(evento.id).subscribe({
       next: () => {
         this.desligarCameraTotem();
+        if (this.eventoEmEdicaoId() === evento.id) {
+          this.cancelarEdicao();
+        }
         this.carregarEventos();
         if (this.eventoSelecionado()?.id === evento.id) {
           this.eventoSelecionado.set({ ...evento, status: EnumStatusEvento.Encerrado });
         }
       },
       error: (err) => this.mensagemErro.set(err.error?.erro ?? 'Erro ao encerrar evento.')
+    });
+  }
+
+  podeReabrirEvento(evento: EventoAulaResponse): boolean {
+    if (evento.status !== EnumStatusEvento.Encerrado) return false;
+    const fimMs = new Date(evento.dataHoraFim).getTime();
+    if (Number.isNaN(fimMs)) return false;
+    const limiteMs = fimMs + (evento.toleranciaMinutosDepois ?? 0) * 60_000;
+    return Date.now() <= limiteMs;
+  }
+
+  reabrirEvento(evento: EventoAulaResponse): void {
+    this.mensagemErro.set(null);
+    this.mensagemSucesso.set(null);
+    this.eventosService.reabrir(evento.id).subscribe({
+      next: () => {
+        this.mensagemSucesso.set('Portaria do evento reaberta com sucesso.');
+        this.carregarEventos();
+        if (this.eventoSelecionado()?.id === evento.id) {
+          this.eventoSelecionado.set({ ...evento, status: EnumStatusEvento.EmAndamento });
+        }
+      },
+      error: (err) => this.mensagemErro.set(err.error?.erro ?? 'Erro ao reabrir evento.')
     });
   }
 

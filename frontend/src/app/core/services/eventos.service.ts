@@ -17,6 +17,10 @@ export class EventosService {
     return this.http.get<EventoAulaResponse[]>(this.baseUrl);
   }
 
+  listarTodosAdmin() {
+    return this.http.get<EventoAulaResponse[]>(`${this.baseUrl}/gerenciar`);
+  }
+
   criar(request: CriarEventoAulaRequest) {
     return this.http.post<EventoAulaResponse>(this.baseUrl, request);
   }
@@ -37,6 +41,10 @@ export class EventosService {
     return this.http.patch<void>(`${this.baseUrl}/${eventoId}/encerrar`, {});
   }
 
+  reabrir(eventoId: string) {
+    return this.http.patch<void>(`${this.baseUrl}/${eventoId}/reabrir`, {});
+  }
+
   inscrever(eventoId: string) {
     return this.http.post<{ inscricaoId: string; mensagem: string }>(
       `${this.baseUrl}/${eventoId}/inscrever`,
@@ -46,5 +54,11 @@ export class EventosService {
 
   obterDetalhesPresenca(eventoId: string) {
     return this.http.get<InscritoPresencaDto[]>(`${this.baseUrl}/${eventoId}/presencas`);
+  }
+
+  baixarRelatorioPdf(eventoId: string) {
+    return this.http.get(`${this.baseUrl}/${eventoId}/relatorio-pdf`, {
+      responseType: 'blob'
+    });
   }
 }
