@@ -92,9 +92,19 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
               </div>
 
               <div class="indicadores-topo">
-                <span class="signalr-status" [class.online]="signalRService.conectado()">
-                  {{ signalRService.conectado() ? '● Tempo Real Conectado' : '○ Desconectado' }}
-                </span>
+                <div class="acoes-indicadores">
+                  <span class="signalr-status" [class.online]="signalRService.conectado()">
+                    {{ signalRService.conectado() ? '● Tempo Real Conectado' : '○ Desconectado' }}
+                  </span>
+                  @if (suportaTelaCheia) {
+                    <button
+                      type="button"
+                      class="btn-tela-cheia"
+                      (click)="alternarTelaCheia()">
+                      {{ emTelaCheia() ? 'Sair Tela Cheia' : 'Tela Cheia' }}
+                    </button>
+                  }
+                </div>
                 @if (tempoRestanteTexto()) {
                   <span class="badge-tempo" [class.alerta]="ultimosMinutos()">
                     Encerra em {{ tempoRestanteTexto() }}
@@ -334,6 +344,8 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
     .totem-topo .meta { margin: 0; font-size: 0.94rem; color: var(--totem-meta); }
     .totem-topo .meta strong { color: var(--totem-titulo); }
     .indicadores-topo { display: flex; flex-direction: column; align-items: flex-end; gap: 0.45rem; }
+    .acoes-indicadores { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-tela-cheia { background: var(--totem-pill-bg); color: var(--totem-titulo); border: 1px solid var(--totem-pill-borda); padding: 0.3rem 0.7rem; border-radius: var(--raio-pill); font-size: 0.78rem; font-weight: 600; cursor: pointer; }
     .signalr-status { background: var(--totem-pill-bg); border: 1px solid var(--totem-pill-borda); color: var(--totem-offline-texto); padding: 0.3rem 0.75rem; border-radius: var(--raio-pill); font-size: 0.8rem; font-weight: 600; }
     .signalr-status.online { color: var(--totem-online-texto); }
     .badge-tempo { background: var(--totem-pill-bg); color: var(--totem-tempo-texto); border: 1px solid var(--totem-pill-borda); padding: 0.35rem 0.75rem; border-radius: var(--raio-sm); font-size: 0.84rem; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -413,11 +425,17 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   readonly corFundoTotem = signal<string>('#0f172a');
   readonly modoOperacao = signal<'atendente' | 'autoatendimento'>('atendente');
   readonly mostrarFallbackManual = signal(false);
+  readonly emTelaCheia = signal(false);
+  readonly suportaTelaCheia = typeof document !== 'undefined' && !!document.documentElement?.requestFullscreen;
 
   readonly ehFundoEscuro = computed(() => this.calcularLuminanciaHex(this.corFundoTotem()) < 0.38);
   readonly ehAutoatendimento = computed(() => this.modoOperacao() === 'autoatendimento');
 
   documentoFallback = '';
+
+  private readonly aoMudarTelaCheia = () => {
+    this.emTelaCheia.set(!!document.fullscreenElement);
+  };
 
   private readonly aoAtualizarStorage = (ev: StorageEvent) => {
     if (!this.eventoIdAtual) return;
@@ -454,6 +472,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     this.eventoIdAtual = eventoId;
     this.carregarConfiguracoesStorage(eventoId);
     window.addEventListener('storage', this.aoAtualizarStorage);
+    document.addEventListener('fullscreenchange', this.aoMudarTelaCheia);
 
     this.eventosService.listarTodosAdmin().subscribe({
       next: async (lista) => {
@@ -489,6 +508,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
 
   async ngOnDestroy(): Promise<void> {
     window.removeEventListener('storage', this.aoAtualizarStorage);
+    document.removeEventListener('fullscreenchange', this.aoMudarTelaCheia);
     this.pararMonitoramentoPrazo();
     this.cancelarTimersFeedback();
     this.desligarCameraTotem();
@@ -634,6 +654,18 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     this.ultimoResultadoCheckIn.set(null);
     this.mensagemErro.set(null);
     this.emCooldown.set(false);
+  }
+
+  async alternarTelaCheia(): Promise<void> {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Navegador bloqueou transição de tela cheia
+    }
   }
 
   fecharJanela(): void {
