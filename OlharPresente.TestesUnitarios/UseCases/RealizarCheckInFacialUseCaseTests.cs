@@ -190,6 +190,47 @@ public class RealizarCheckInFacialUseCaseTests
         Assert.Contains("cancelada", excecao.Message);
     }
 
+    [Fact]
+    public async Task ExecutarAsync_QuandoOcorrerConflitoUnicidadeConcorrente_DeveRetornarIdempotenteSemDuplicarNotificacao()
+    {
+        // Arrange: simula duas requisições simultâneas — na 1ª leitura não existe presença,
+        // mas no SaveChanges ocorre violação única (23505) e a recarga encontra o registro vencedor.
+        var evento = CriarEventoAtivoNoHorario();
+        evento.IniciarEvento();
+
+        var participanteId = Guid.NewGuid();
+        var inscricao = new Inscricao(evento.Id, participanteId);
+        var presencaVencedora = RegistroPresenca.CriarPorReconhecimentoFacial(inscricao.Id, 0.91m);
+        var vetorCapturado = Enumerable.Repeat(0.05f, 512).ToArray();
+
+        _eventoRepositorio.ObterPorIdAsync(evento.Id, Arg.Any<CancellationToken>()).Returns(evento);
+        _servicoVisao.ExtrairVetorFacialAsync(Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ResultadoExtracaoVetor(true, 1, vetorCapturado, 0.98m, null));
+        _biometriaRepositorio.BuscarMaisSimilarNoEventoAsync(
+                evento.Id, vetorCapturado, Arg.Any<decimal>(), Arg.Any<CancellationToken>())
+            .Returns((participanteId, "Adriana Carmo", 0.88m));
+        _inscricaoRepositorio.ObterPorEventoEUsuarioAsync(evento.Id, participanteId, Arg.Any<CancellationToken>())
+            .Returns(inscricao);
+
+        _presencaRepositorio.ObterPorInscricaoIdAsync(inscricao.Id, Arg.Any<CancellationToken>())
+            .Returns((RegistroPresenca?)null, presencaVencedora);
+
+        _unitOfWork.SalvarAlteracoesAsync(Arg.Any<CancellationToken>())
+            .Returns<Task<int>>(_ => throw new ConflitoUnicidadeException("Duplicidade concorrente", "IX_registros_presenca_inscricao_id"));
+
+        using var stream = new MemoryStream([1, 2, 3]);
+
+        // Act
+        var resposta = await _useCase.ExecutarAsync(evento.Id, stream, "frame.jpg", "image/jpeg");
+
+        // Assert
+        Assert.True(resposta.PresencaConfirmada);
+        Assert.True(resposta.JaEstavaRegistrado);
+        Assert.Equal(presencaVencedora.DataHoraCheckIn, resposta.DataHoraCheckIn);
+        Assert.Equal(presencaVencedora.NivelConfianca, resposta.NivelConfianca);
+        await _notificador.DidNotReceiveWithAnyArgs().NotificarNovoCheckInAsync(default!, default);
+    }
+
     private static EventoAula CriarEventoAtivoNoHorario()
     {
         var agora = DateTime.UtcNow;
