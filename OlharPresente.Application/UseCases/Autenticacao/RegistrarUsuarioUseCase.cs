@@ -1,6 +1,7 @@
 ﻿using OlharPresente.Application.DTOs;
 using OlharPresente.Application.Interfaces;
 using OlharPresente.Domain.Entities;
+using OlharPresente.Domain.Enums;
 using OlharPresente.Domain.Exceptions;
 using OlharPresente.Domain.Interfaces;
 
@@ -29,12 +30,13 @@ public class RegistrarUsuarioUseCase(
 
         var senhaHash = criptografiaSenha.GerarHash(request.Senha);
 
+        // Cadastro público sempre nasce como Participante; promoção para Administrador é restrita e auditável.
         var usuario = new Usuario(
             request.NomeCompleto,
             request.Email,
             request.Documento,
             senhaHash,
-            request.Perfil);
+            EnumPerfilUsuario.Participante);
 
         await usuarioRepositorio.AdicionarAsync(usuario, cancellationToken);
         await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
