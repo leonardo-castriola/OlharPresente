@@ -3,18 +3,25 @@
 #
 # Todas as variáveis secretas são obrigatórias (fail-fast no Compose e na API).
 # PostgreSQL, Vision Service e pgAdmin NÃO são expostos externamente.
+# Limites de memória e CPU protegem o host contra exaustão de recursos em produção.
 # Recomenda-se terminar HTTPS/TLS em um reverse proxy (Nginx/Caddy/Traefik/Cloud LB) à frente do frontend/API.
 
 services:
   postgres:
+    mem_limit: ${POSTGRES_MEM_LIMIT:-1g}
+    cpus: ${POSTGRES_CPU_LIMIT:-1.0}
     environment:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD com uma senha forte em producao}"
 
   vision-service:
+    mem_limit: ${VISION_MEM_LIMIT:-2g}
+    cpus: ${VISION_CPU_LIMIT:-2.0}
     environment:
       APP_ENV: production
 
   api:
+    mem_limit: ${API_MEM_LIMIT:-1g}
+    cpus: ${API_CPU_LIMIT:-1.0}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-olhar_presente_db};Username=${POSTGRES_USER:-olhar_admin};Password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD com uma senha forte em producao}"
@@ -22,9 +29,13 @@ services:
       Cors__OrigensPermitidasCsv: "${CORS_ORIGENS_PERMITIDAS:?Defina CORS_ORIGENS_PERMITIDAS (ex. https://app.seudominio.com)}"
       Database__AplicarMigrationsNoStartup: "${APLICAR_MIGRATIONS_NO_STARTUP:-false}"
       Https__HabilitarRedirecionamento: "${HTTPS_REDIRECIONAR:-true}"
+      ProxyReverso__RedesConfiaveisCsv: "${PROXY_REDES_CONFIAVEIS:-172.16.0.0/12,10.0.0.0/8,192.168.0.0/16}"
+      ProxyReverso__ProxiesConfiaveisCsv: "${PROXY_PROXIES_CONFIAVEIS:-}"
     ports:
       - "${API_BIND_IP:-127.0.0.1}:${API_PORT:-5295}:8080"
 
   frontend-angular:
+    mem_limit: ${FRONTEND_MEM_LIMIT:-256m}
+    cpus: ${FRONTEND_CPU_LIMIT:-0.5}
     ports:
       - "${FRONTEND_BIND_IP:-127.0.0.1}:${FRONTEND_PORT:-4200}:80"

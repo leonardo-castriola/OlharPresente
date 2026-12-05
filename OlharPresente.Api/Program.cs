@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -167,10 +166,7 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-});
+builder.Services.AdicionarConfiguracaoProxyReverso(builder.Configuration);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -225,6 +221,33 @@ app.UseCors("CorsAngular");
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+
+app.MapGet("/health/live", () => Results.Ok(new
+{
+    status = "ativo",
+    servico = "olhar-presente-api"
+})).ExcludeFromDescription();
+
+app.MapGet("/health", async (OlharPresenteDbContext db, CancellationToken cancellationToken) =>
+{
+    var bancoDisponivel = await db.Database.CanConnectAsync(cancellationToken);
+    if (!bancoDisponivel)
+    {
+        return Results.Json(new
+        {
+            status = "indisponivel",
+            servico = "olhar-presente-api",
+            banco = "indisponivel"
+        }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    return Results.Ok(new
+    {
+        status = "saudavel",
+        servico = "olhar-presente-api",
+        banco = "conectado"
+    });
+}).ExcludeFromDescription();
 
 app.MapControllers();
 app.MapHub<PresencaHub>("/hubs/presenca");

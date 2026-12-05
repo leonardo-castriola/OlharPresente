@@ -65,6 +65,14 @@ services:
       AdminInicial__Documento: ${ADMIN_INICIAL_DOCUMENTO:-}
       BiometriaGovernanca__DiasRetencao: ${BIOMETRIA_DIAS_RETENCAO:-365}
       BiometriaGovernanca__VersaoTermoAtual: ${BIOMETRIA_VERSAO_TERMO:-1.0}
+      ProxyReverso__ProxiesConfiaveisCsv: ${PROXY_PROXIES_CONFIAVEIS:-}
+      ProxyReverso__RedesConfiaveisCsv: ${PROXY_REDES_CONFIAVEIS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && head -n 1 <&3 | grep -q \"200 OK\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     networks:
       - olhar-presente-net
 
@@ -75,7 +83,8 @@ services:
     container_name: olhar-presente-web
     restart: unless-stopped
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     networks:
       - olhar-presente-net
 
