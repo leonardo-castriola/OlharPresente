@@ -14,6 +14,19 @@ public class TratamentoExcecoesMiddleware(
         {
             await next(context);
         }
+        catch (PayloadMuitoGrandeException ex)
+        {
+            logger.LogWarning("Payload excedeu o limite permitido: {Mensagem}", ex.Message);
+            await EscreverRespostaErroAsync(context, HttpStatusCode.RequestEntityTooLarge, ex.Message);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            logger.LogWarning("Requisição rejeitada por exceder limite de tamanho HTTP: {Mensagem}", ex.Message);
+            await EscreverRespostaErroAsync(
+                context,
+                HttpStatusCode.RequestEntityTooLarge,
+                "A imagem enviada excede o tamanho máximo permitido de 5 MB.");
+        }
         catch (RegraNegocioException ex)
         {
             logger.LogWarning("Violação de regra de negócio: {Mensagem}", ex.Message);

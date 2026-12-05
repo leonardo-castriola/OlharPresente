@@ -1,7 +1,9 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using OlharPresente.Api.Extensions;
 using OlharPresente.Application.DTOs;
+using OlharPresente.Application.Security;
 using OlharPresente.Application.UseCases.CheckIn;
 using OlharPresente.Domain.Exceptions;
 
@@ -14,9 +16,13 @@ public class CheckInController : ControllerBase
 {
     [HttpPost("facial")]
     [Consumes("multipart/form-data")]
+    [RequestSizeLimit(LimitesUploadImagemOptions.TamanhoMaximoBytesPadrao)]
+    [RequestFormLimits(MultipartBodyLengthLimit = LimitesUploadImagemOptions.TamanhoMaximoBytesPadrao)]
+    [EnableRateLimiting("CheckInFacial")]
     public async Task<ActionResult<CheckInResponse>> CheckInFacial(
         Guid eventoId,
         IFormFile imagem,
+        [FromServices] ValidadorImagemUpload validadorImagem,
         [FromServices] RealizarCheckInFacialUseCase useCase,
         CancellationToken cancellationToken)
     {
@@ -24,6 +30,8 @@ public class CheckInController : ControllerBase
             throw new RegraNegocioException("Frame facial não enviado pelo terminal.");
 
         await using var stream = imagem.OpenReadStream();
+        validadorImagem.Validar(stream, imagem.Length, imagem.ContentType);
+
         var resposta = await useCase.ExecutarAsync(
             eventoId,
             stream,

@@ -15,6 +15,9 @@ public class ClienteVisaoComputacionalHttp(HttpClient httpClient) : IServicoVisa
         [property: JsonPropertyName("confianca_deteccao")] decimal? ConfiancaDeteccao,
         [property: JsonPropertyName("mensagem")] string? Mensagem);
 
+    private sealed record PythonErroResponse(
+        [property: JsonPropertyName("detail")] string? Detail);
+
     public async Task<ResultadoExtracaoVetor> ExtrairVetorFacialAsync(
         Stream fluxoImagem,
         string nomeArquivo,
@@ -36,12 +39,26 @@ public class ClienteVisaoComputacionalHttp(HttpClient httpClient) : IServicoVisa
 
             if (!resposta.IsSuccessStatusCode)
             {
+                string? detalhe = null;
+                try
+                {
+                    var erroJson = await resposta.Content.ReadFromJsonAsync<PythonErroResponse>(
+                        cancellationToken: cancellationToken);
+                    detalhe = erroJson?.Detail;
+                }
+                catch
+                {
+                    // Ignora falha de desserialização em respostas de erro não-JSON
+                }
+
                 return new ResultadoExtracaoVetor(
                     Sucesso: false,
                     QuantidadeRostos: 0,
                     Vetor: null,
                     ConfiancaDeteccao: null,
-                    MensagemErro: $"Falha ao comunicar com o serviço de reconhecimento facial (HTTP {(int)resposta.StatusCode}).");
+                    MensagemErro: !string.IsNullOrWhiteSpace(detalhe)
+                        ? detalhe
+                        : $"Falha ao comunicar com o serviço de reconhecimento facial (HTTP {(int)resposta.StatusCode}).");
             }
 
             var dados = await resposta.Content.ReadFromJsonAsync<PythonExtracaoResponse>(cancellationToken: cancellationToken);
