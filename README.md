@@ -42,6 +42,7 @@ OlharPresente/
 │   │   ├── CheckInDtos.cs
 │   │   └── EventoAulaDtos.cs
 │   ├── Interfaces/
+│   │   ├── IGeradorRelatorioEventoPdf.cs
 │   │   ├── INotificadorPresencaTempoReal.cs
 │   │   ├── IServicoCriptografiaSenha.cs
 │   │   ├── IServicoTokenJwt.cs
@@ -82,6 +83,8 @@ OlharPresente/
 │   │       ├── InscricaoRepositorio.cs
 │   │       ├── RegistroPresencaRepositorio.cs
 │   │       └── UsuarioRepositorio.cs
+│   ├── Reports/
+│   │   └── GeradorRelatorioEventoPdf.cs
 │   └── Security/
 │       ├── ServicoCriptografiaSenha.cs
 │       └── ServicoTokenJwt.cs
@@ -102,6 +105,8 @@ OlharPresente/
 │   ├── Program.cs
 │   └── appsettings.json
 ├── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + NSubstitute + Coverlet)
+│   ├── Domain/
+│   │   └── EventoAulaTests.cs
 │   └── UseCases/
 │       ├── CadastrarBiometriaUseCaseTests.cs
 │       └── RealizarCheckInFacialUseCaseTests.cs
@@ -178,7 +183,7 @@ A camada `OlharPresente.Domain` concentra as invariantes e regras de negócio do
 | --- | --- | --- |
 | **`Usuario`** | Representa administradores e participantes do sistema. | Exige nome completo, e-mail (normalizado em minúsculas) e documento/matrícula; nasce ativo e com data de criação em UTC; pode possuir uma `BiometriaFacial`. |
 | **`BiometriaFacial`** | Armazena o embedding facial de um usuário para check-in biométrico. | Exige aceite explícito do termo de consentimento **LGPD** (`ConsentimentoLgpdAceito`) e vetor facial (`float[]`) com **exatamente 512 dimensões**, tanto no cadastro quanto em `AtualizarVetor`. |
-| **`EventoAula`** | Representa uma aula ou evento com controle de capacidade e janela de check-in. | Exige título, término posterior ao início e capacidade máxima > 0; datas armazenadas em UTC; controla ciclo de vida (`IniciarEvento`, `EncerrarEvento`) e valida a janela de check-in (`ValidarJanelaCheckIn`) apenas quando o status é `EmAndamento`, respeitando `ToleranciaMinutosAntes` e `ToleranciaMinutosDepois`. |
+| **`EventoAula`** | Representa uma aula ou evento com controle de capacidade, apresentador e janela de check-in. | Exige título (máx. 150), valida limites de local (150), apresentador (150) e descrição (1000), término posterior ao início e capacidade máxima > 0; controla ciclo de vida (`IniciarEvento`, `EncerrarEvento`, `ReabrirEvento` permitido enquanto estiver dentro de `DataHoraFim + ToleranciaMinutosDepois`), impede redução de vagas abaixo dos inscritos em `AtualizarDados`, bloqueia exclusão antes do encerramento (`ValidarExclusao`) e valida a janela de check-in (`ValidarJanelaCheckIn`) apenas quando `EmAndamento`. |
 | **`Inscricao`** | Vincula um `Usuario` a um `EventoAula`. | Criada com status `Confirmada`; `Cancelar()` bloqueia o cancelamento se já houver um `RegistroPresenca` associado. |
 | **`RegistroPresenca`** | Registra a presença efetiva vinculada a uma `Inscricao`. | Criado exclusivamente via *factory methods*: `CriarPorReconhecimentoFacial` (exige `NivelConfianca` entre `0` e `1`) ou `CriarPorFallbackManual` (exige `OperadorFallbackId` válido). |
 
@@ -195,7 +200,7 @@ A camada `OlharPresente.Domain` concentra as invariantes e regras de negócio do
 | --- | --- |
 | **`IUsuarioRepositorio`** | `ObterPorIdAsync`, `ObterPorEmailAsync`, `ObterPorDocumentoAsync`, `AdicionarAsync`. |
 | **`IBiometriaFacialRepositorio`** | `ObterPorUsuarioIdAsync`, `BuscarMaisSimilarNoEventoAsync` (busca vetorial por similaridade com limiar mínimo), `AdicionarAsync`, `Remover`. |
-| **`IEventoAulaRepositorio`** | `ObterPorIdAsync`, `ObterComInscricoesAsync`, `ListarAbertosAsync`, `AdicionarAsync`, `Remover`. |
+| **`IEventoAulaRepositorio`** | `ObterPorIdAsync`, `ObterComInscricoesAsync`, `ListarAbertosAsync`, `ListarTodosAsync`, `AdicionarAsync`, `Remover`. |
 | **`IInscricaoRepositorio`** | `ObterPorEventoEUsuarioAsync`, `ContarConfirmadasNoEventoAsync`, `ListarPorUsuarioAsync`, `AdicionarAsync`. |
 | **`IRegistroPresencaRepositorio`** | `ObterPorInscricaoIdAsync`, `AdicionarAsync`. |
 | **`IUnitOfWork`** | `SalvarAlteracoesAsync` para persistência coordenada das operações de domínio. |
@@ -225,6 +230,7 @@ A camada `OlharPresente.Application` orquestra os fluxos do sistema por meio de 
 - **`INotificadorPresencaTempoReal`**: publicação em tempo real de novos check-ins (`NotificacaoCheckInDto`).
 - **`IServicoCriptografiaSenha`**: geração e verificação de hash de senhas.
 - **`IServicoTokenJwt`**: geração de token JWT para usuários autenticados.
+- **`IGeradorRelatorioEventoPdf`**: geração de relatório oficial em PDF (A4) com dados do evento, métricas e lista de presenças.
 
 ---
 
@@ -249,6 +255,7 @@ A camada `OlharPresente.Infrastructure` implementa persistência relacional e ve
 - **`ServicoCriptografiaSenha`**: hash e verificação de senhas com **BCrypt** (`BCrypt.Net-Next`).
 - **`ServicoTokenJwt`**: geração de tokens JWT assinados com **HMAC-SHA256** (expiração de 8 horas e claims `sub`, `email`, `name` e `role`).
 - **`ClienteVisaoComputacionalHttp`**: envia imagens em `multipart/form-data` (campo `imagem`) para `POST /api/v1/vetores/extrair` com `HttpClient` configurado com `AddStandardResilienceHandler()` e timeout de 15 segundos, tratando indisponibilidade/timeout com orientação para check-in manual.
+- **`GeradorRelatorioEventoPdf`**: utiliza **QuestPDF** (licença Community) para compor relatórios A4 com cabeçalho institucional, dados completos do evento, cards de KPIs de presença (inscritos, presentes, ausentes, taxa de presença, facial vs. manual) e tabela paginada de participantes no fuso de Brasília.
 
 ### Configurações (`appsettings.json`)
 
@@ -282,14 +289,17 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 | **Autenticação** | `POST /api/autenticacao/login` | Público | Autentica usuário existente e retorna token JWT. |
 | **Biometria** | `POST /api/biometria` | Autenticado | Cadastra ou atualiza biometria facial (`multipart/form-data`: `consentimentoLgpdAceito` e `imagem`). |
 | **Biometria** | `DELETE /api/biometria` | Autenticado | Revoga e remove a biometria facial do usuário autenticado (LGPD). |
-| **Eventos** | `GET /api/eventos` | Autenticado | Lista eventos/aulas abertos (`Agendado` e `EmAndamento`). |
+| **Eventos** | `GET /api/eventos` | Autenticado | Lista eventos/aulas abertos (`Agendado` e `EmAndamento`) para o Portal do Participante. |
+| **Eventos** | `GET /api/eventos/gerenciar` | `Administrador` | Lista todos os eventos/aulas (incluindo encerrados) para gestão administrativa. |
 | **Eventos** | `POST /api/eventos` | `Administrador` | Cria um novo evento/aula (inclui `apresentador`, limites de caracteres validados no domínio). |
 | **Eventos** | `PUT /api/eventos/{eventoId}` | `Administrador` | Atualiza os dados de um evento/aula aberto (título, apresentador, local, descrição, datas, tolerâncias e vagas). |
-| **Eventos** | `DELETE /api/eventos/{eventoId}` | `Administrador` | Exclui um evento/aula e suas inscrições/presenças em cascata. |
+| **Eventos** | `DELETE /api/eventos/{eventoId}` | `Administrador` | Exclui um evento/aula (permitido somente após `Encerrado`) e suas inscrições/presenças em cascata. |
 | **Eventos** | `PATCH /api/eventos/{eventoId}/iniciar` | `Administrador` | Inicia o evento e libera a janela de check-in. |
 | **Eventos** | `PATCH /api/eventos/{eventoId}/encerrar` | `Administrador` | Encerra o evento. |
+| **Eventos** | `PATCH /api/eventos/{eventoId}/reabrir` | `Administrador` | Reabre um evento encerrado de volta para `EmAndamento` se ainda estiver dentro de `DataHoraFim + ToleranciaMinutosDepois`. |
 | **Eventos** | `POST /api/eventos/{eventoId}/inscrever` | Autenticado | Inscreve o usuário autenticado no evento. |
 | **Eventos** | `GET /api/eventos/{eventoId}/presencas` | `Administrador` | Consulta inscritos e status de presença do evento. |
+| **Eventos** | `GET /api/eventos/{eventoId}/relatorio-pdf` | `Administrador` | Gera e baixa o relatório oficial em PDF (QuestPDF) com dados do evento e lista de presenças. |
 | **Check-in** | `POST /api/eventos/{eventoId}/check-in/facial` | `Administrador` | Registra presença por reconhecimento facial (`multipart/form-data`: `imagem`). |
 | **Check-in** | `POST /api/eventos/{eventoId}/check-in/manual` | `Administrador` | Registra presença por fallback manual via documento/matrícula. |
 
@@ -335,7 +345,7 @@ Aplicação SPA em **Angular 22** (`olhar-presente-web`) estruturada com compone
 
 - **`/login` — `AutenticacaoComponent`**: tela de login e cadastro com formulários reativos, seleção de perfil (`Participante` / `Administrador`) e redirecionamento automático conforme o perfil autenticado.
 - **`/participante` — `PortalParticipanteComponent`** (`authGuard`): portal do participante com captura facial via webcam (`getUserMedia` + `<canvas>`), consentimento **LGPD**, cadastro/revogação biométrica, listagem de eventos abertos (com apresentador/palestrante e descrição justificada) e inscrição.
-- **`/admin` — `PainelAdminComponent`** (`adminGuard`): painel administrativo completo com criação, edição (**Alterar Dados**) e exclusão (**Excluir Evento**) de eventos, campo **Apresentador / Palestrante**, contadores de limite de caracteres, controle de portaria (`Abrir Portaria` / `Encerrar`), **Totem de check-in facial** via webcam, **fallback manual** por CPF/matrícula e tabela de presença atualizada em tempo real via **SignalR**.
+- **`/admin` — `PainelAdminComponent`** (`adminGuard`): painel administrativo completo com criação, edição (**Alterar Dados**), exportação de **Relatório PDF**, exclusão protegida (**Excluir Evento**, liberada apenas após o encerramento), **Reabrir Portaria** (quando encerrado mas ainda dentro do prazo limite de validação), campo **Apresentador / Palestrante**, contadores de limite de caracteres, **Totem de check-in facial** via webcam, **fallback manual** por CPF/matrícula e tabela de presença atualizada em tempo real via **SignalR**.
 - **Containerização**: `frontend/Dockerfile` multi-stage (`node:22-alpine` → `nginx:alpine`) com `frontend/nginx.conf` (fallback SPA `try_files`) integrado ao `docker-compose.yml` no serviço `frontend-angular` (`http://localhost:4200`).
 
 ---
@@ -346,12 +356,13 @@ Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os princ
 
 - **`CadastrarBiometriaUseCaseTests`** (4 cenários): obrigatoriedade do consentimento LGPD (sem acionar o serviço de visão), rejeição de imagens com múltiplos rostos, primeiro cadastro de vetor de 512 dimensões e atualização do vetor existente sem duplicação.
 - **`RealizarCheckInFacialUseCaseTests`** (5 cenários): bloqueio quando o evento não está `EmAndamento`, rosto não reconhecido/não inscrito, registro de presença com notificação em tempo real, idempotência sem duplicar registro ou renotificar e bloqueio para inscrição cancelada.
+- **`EventoAulaTests`** (4 cenários): reabertura de evento encerrado dentro da janela de tolerância, bloqueio de reabertura após expiração do prazo, bloqueio de exclusão antes do encerramento e validação do limite máximo de caracteres na descrição.
 
 ---
 
 ## Tecnologias Utilizadas
 
-- **Backend**: **.NET 11** (`net11.0`) / **C#**, **ASP.NET Core Web API**, **SignalR**, **JwtBearer** (`11.0.0`), **Swashbuckle.AspNetCore** (`11.0.1`), **Microsoft.Extensions.Http.Resilience** (`11.0.1`)
+- **Backend**: **.NET 11** (`net11.0`) / **C#**, **ASP.NET Core Web API**, **SignalR**, **JwtBearer** (`11.0.0`), **Swashbuckle.AspNetCore** (`11.0.1`), **Microsoft.Extensions.Http.Resilience** (`11.0.1`) e **QuestPDF** (`2026.9.2`)
 - **Frontend**: **Angular 22** (`22.1.x`), **TypeScript** (`~6.0.2`), **RxJS** (`~7.8.0`), **`@microsoft/signalr`** (`11.0.0`), **SCSS** e **Vitest** (`4.0.8`)
 - **Persistência**: **PostgreSQL 17 + `pgvector`** (`pgvector/pgvector:pg17`), **Entity Framework Core 11**, **Npgsql** (`11.0.0`) e **Pgvector.EntityFrameworkCore** (`0.3.0`)
 - **Segurança**: **BCrypt.Net-Next** (`4.2.0`) e **System.IdentityModel.Tokens.Jwt** (`8.25.0`)
@@ -432,7 +443,8 @@ cd frontend && npm test
 - [x] Persistência (`EF Core` + `PostgreSQL/pgvector` + índice HNSW), repositórios, `UsuarioConfiguration`, migration inicial (`InitialCreate`), segurança (`BCrypt`/`JWT`) e cliente HTTP resiliente na camada `Infrastructure`
 - [x] Endpoints REST, SignalR (`/hubs/presenca`), middleware global de exceções, autenticação JWT e Swagger na camada `Api`
 - [x] Microserviço `vision-service` (Python + FastAPI + InsightFace `buffalo_s`) e orquestração completa via `docker-compose.yml`
-- [x] Testes unitários dos casos de uso críticos (`CadastrarBiometriaUseCase` e `RealizarCheckInFacialUseCase` com xUnit + NSubstitute)
+- [x] Testes unitários dos casos de uso críticos e regras de domínio (`CadastrarBiometriaUseCase`, `RealizarCheckInFacialUseCase` e `EventoAula` com xUnit + NSubstitute)
+- [x] Geração de relatórios oficiais em PDF por evento (`QuestPDF`), reabertura dentro da janela de validação e exclusão protegida após encerramento
 - [x] Estrutura inicial do frontend Angular 22 e camada `app/core/` (models, services REST, SignalR, `jwtInterceptor` e guards de rota)
 - [x] Telas e rotas do frontend web: autenticação (`/login`), portal do participante com webcam LGPD (`/participante`) e painel administrativo com totem facial, fallback manual e SignalR em tempo real (`/admin`)
 - [x] Dockerização completa do frontend (`frontend/Dockerfile`, `nginx.conf` e serviço `frontend-angular` no `docker-compose.yml`)
