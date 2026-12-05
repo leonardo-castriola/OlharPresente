@@ -1,12 +1,12 @@
 # OlharPresente
 
-Sistema de controle de presença em eventos e aulas por meio de **reconhecimento facial** (com suporte a **fallback manual** e conformidade com consentimento **LGPD**), estruturado com backend em **.NET 11** (**DDD** + **Arquitetura em Camadas**), microserviço de visão computacional em **Python / FastAPI / InsightFace (`buffalo_s`)** e persistência vetorial em **PostgreSQL + `pgvector`**.
+Sistema de controle de presença em eventos e aulas por meio de **reconhecimento facial** (com suporte a **fallback manual** e conformidade com consentimento **LGPD**), estruturado com backend em **.NET 11** (**DDD** + **Arquitetura em Camadas**), microserviço de visão computacional em **Python / FastAPI / InsightFace (`buffalo_s`)**, persistência vetorial em **PostgreSQL + `pgvector`** e frontend web em **Angular 22**.
 
 ---
 
 ## Visão Geral da Arquitetura
 
-A solução (`OlharPresente.slnx`) combina um backend em camadas DDD com um microserviço dedicado de visão computacional (`vision-service`) e orquestração completa via **Docker Compose**.
+A solução (`OlharPresente.slnx`) combina um backend em camadas DDD, um microserviço dedicado de visão computacional (`vision-service`), uma aplicação frontend web em **Angular 22** (`frontend/`) e orquestração de backend via **Docker Compose**.
 
 ```text
 OlharPresente/
@@ -104,21 +104,48 @@ OlharPresente/
 │   └── UseCases/
 │       ├── CadastrarBiometriaUseCaseTests.cs
 │       └── RealizarCheckInFacialUseCaseTests.cs
-└── vision-service/                  # Microserviço Python de visão computacional (FastAPI + InsightFace)
-    ├── Dockerfile
-    ├── requirements.txt
-    └── app/
-        ├── __init__.py
-        ├── main.py
-        ├── motor_facial.py
-        └── schemas.py
+├── vision-service/                  # Microserviço Python de visão computacional (FastAPI + InsightFace)
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── app/
+│       ├── __init__.py
+│       ├── main.py
+│       ├── motor_facial.py
+│       └── schemas.py
+└── frontend/                        # Aplicação Web em Angular 22 + SignalR
+    ├── angular.json
+    ├── package.json
+    ├── README.md
+    └── src/
+        ├── environments/
+        │   └── environment.ts
+        ├── app/
+        │   ├── app.config.ts
+        │   ├── app.routes.ts
+        │   └── app.ts / app.html / app.scss / app.spec.ts
+        └── core/
+            ├── guards/
+            │   └── auth.guard.ts
+            ├── interceptors/
+            │   └── jwt.interceptor.ts
+            ├── models/
+            │   ├── auth.model.ts
+            │   ├── biometria-checkin.model.ts
+            │   └── evento.model.ts
+            └── services/
+                ├── auth.service.ts
+                ├── biometria.service.ts
+                ├── checkin.service.ts
+                ├── eventos.service.ts
+                └── presenca-signalr.service.ts
 ```
 
 ### Dependências entre Projetos e Serviços
 
 ```mermaid
 flowchart TD
-    Api["OlharPresente.Api (.NET 11)"] --> App["OlharPresente.Application"]
+    Web["frontend (Angular 22)"] -. "REST + JWT / SignalR" .-> Api["OlharPresente.Api (.NET 11)"]
+    Api --> App["OlharPresente.Application"]
     Api --> Infra["OlharPresente.Infrastructure"]
     Infra --> App
     Infra --> PG[("PostgreSQL 17 + pgvector")]
@@ -274,6 +301,25 @@ Serviço stateless em **Python 3.11 + FastAPI** responsável por detectar rostos
 
 ---
 
+## Frontend Web (`frontend`)
+
+Aplicação SPA em **Angular 22** (`olhar-presente-web`) estruturada com componentes *standalone*, **Signals**, **RxJS** e **`@microsoft/signalr`** para consumo da API REST e atualização de check-ins em tempo real (veja também [`frontend/README.md`](frontend/README.md)).
+
+### Camada Core (`frontend/src/core/`)
+
+- **Modelos (`models/`)**: contratos tipados alinhados aos DTOs da API (`auth.model.ts`, `evento.model.ts` e `biometria-checkin.model.ts`).
+- **Serviços (`services/`)**:
+  - **`AuthService`**: login, registro, logout, persistência de sessão em `localStorage` e estado reativo via Signals (`usuarioAtual`, `estaAutenticado`, `ehAdministrador`).
+  - **`BiometriaService`**: envio de foto com aceite LGPD (`POST /api/biometria` via `FormData`) e revogação (`DELETE /api/biometria`).
+  - **`EventosService`**: listagem de eventos abertos, criação, início, encerramento, inscrição e listagem de presenças.
+  - **`CheckInService`**: envio de frame facial (`POST /api/eventos/{eventoId}/check-in/facial`) e fallback manual por documento (`POST /api/eventos/{eventoId}/check-in/manual`).
+  - **`PresencaSignalRService`**: conexão ao hub `/hubs/presenca` com `accessTokenFactory`, reconexão automática, entrada/saída de grupo (`EntrarNoGrupoEvento` / `SairDoGrupoEvento`) e Signals `ultimoCheckInRecebido` e `conectado`.
+- **Segurança (`interceptors/` e `guards/`)**:
+  - **`jwtInterceptor`**: anexa automaticamente o header `Authorization: Bearer <token>` nas requisições HTTP (registrado em `app.config.ts`).
+  - **`authGuard` e `adminGuard`**: protegem rotas autenticadas e rotas restritas ao perfil `Administrador`.
+
+---
+
 ## Testes Unitários (`OlharPresente.TestesUnitarios`)
 
 Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os principais fluxos críticos da camada de aplicação de forma isolada:
@@ -286,6 +332,7 @@ Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os princ
 ## Tecnologias Utilizadas
 
 - **Backend**: **.NET 11** (`net11.0`) / **C#**, **ASP.NET Core Web API**, **SignalR**, **JwtBearer** (`11.0.0`), **Swashbuckle.AspNetCore** (`11.0.1`), **Microsoft.Extensions.Http.Resilience** (`11.0.1`)
+- **Frontend**: **Angular 22** (`22.1.x`), **TypeScript** (`~6.0.2`), **RxJS** (`~7.8.0`), **`@microsoft/signalr`** (`11.0.0`), **SCSS** e **Vitest** (`4.0.8`)
 - **Persistência**: **PostgreSQL 17 + `pgvector`** (`pgvector/pgvector:pg17`), **Entity Framework Core 11**, **Npgsql** (`11.0.0`) e **Pgvector.EntityFrameworkCore** (`0.3.0`)
 - **Segurança**: **BCrypt.Net-Next** (`4.2.0`) e **System.IdentityModel.Tokens.Jwt** (`8.25.0`)
 - **Visão Computacional**: **Python 3.11**, **FastAPI**, **Uvicorn**, **InsightFace** (`0.7.3` / `buffalo_s`), **ONNX Runtime** (`1.20.1`) e **OpenCV Headless**
@@ -334,10 +381,26 @@ dotnet run --project OlharPresente.Api
 
 Por padrão (`launchSettings.json`), a API sobe em `http://localhost:5295` e `https://localhost:7265` (Swagger em `/swagger`).
 
+### Executar o Frontend (Angular)
+
+Pré-requisitos: **Node.js** e **npm**.
+
+```bash
+cd frontend
+npm install
+npm start
+```
+
+A aplicação sobe em `http://localhost:4200` (origem já liberada na política `CorsAngular` da API). Configure `apiUrl` e `hubUrl` em `frontend/src/environments/environment.ts` conforme a porta da API em execução.
+
 ### Executar os testes unitários
 
 ```bash
+# Backend (.NET)
 dotnet test OlharPresente.slnx
+
+# Frontend (Vitest)
+cd frontend && npm test
 ```
 
 ---
@@ -352,5 +415,6 @@ dotnet test OlharPresente.slnx
 - [x] Endpoints REST, SignalR (`/hubs/presenca`), middleware global de exceções, autenticação JWT e Swagger na camada `Api`
 - [x] Microserviço `vision-service` (Python + FastAPI + InsightFace `buffalo_s`) e orquestração completa via `docker-compose.yml`
 - [x] Testes unitários dos casos de uso críticos (`CadastrarBiometriaUseCase` e `RealizarCheckInFacialUseCase` com xUnit + NSubstitute)
-- [ ] Expansão da cobertura de testes unitários para demais casos de uso e entidades de domínio
-- [ ] Frontend web (Angular) integrado à API e ao Hub SignalR
+- [x] Estrutura inicial do frontend Angular 22 e camada `core/` (models, services REST, SignalR, `jwtInterceptor` e guards de rota)
+- [ ] Telas e rotas do frontend web (login, painel do participante/biometria, painel administrativo e totem de check-in facial)
+- [ ] Expansão da cobertura de testes unitários para demais casos de uso, entidades de domínio e frontend
