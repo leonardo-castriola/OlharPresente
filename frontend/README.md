@@ -62,7 +62,7 @@ frontend/
 ### Serviços (`src/app/core/services/`)
 - **`AuthService`**: gerencia registro, login, logout e persistência da sessão em `localStorage` (`olhar_presente_sessao`), expondo Signals reativos (`usuarioAtual`, `estaAutenticado`, `ehAdministrador`).
 - **`BiometriaService`**: envia captura facial com aceite LGPD (`POST /api/biometria` via `multipart/form-data`) e revogação biométrica (`DELETE /api/biometria`).
-- **`EventosService`**: encapsula listagem de eventos abertos, criação, início, encerramento, inscrição de participantes e consulta de presenças por evento.
+- **`EventosService`**: encapsula listagem de eventos abertos, criação, atualização (`PUT`), exclusão (`DELETE`), início, encerramento, inscrição de participantes e consulta de presenças por evento.
 - **`CheckInService`**: executa check-in facial enviando o frame capturado (`POST /api/eventos/{eventoId}/check-in/facial`) e fallback manual por documento (`POST /api/eventos/{eventoId}/check-in/manual`).
 - **`PresencaSignalRService`**: gerencia a conexão com `/hubs/presenca` com reconexão automática e autenticação JWT via `accessTokenFactory`, entrando/saindo de grupos de evento (`EntrarNoGrupoEvento` / `SairDoGrupoEvento`) e expondo `ultimoCheckInRecebido` e `conectado` como Signals.
 
@@ -78,8 +78,8 @@ frontend/
 | Rota | Componente | Proteção | Responsabilidade |
 | --- | --- | --- | --- |
 | `/login` | **`AutenticacaoComponent`** | Pública | Login e cadastro com formulários reativos tipados (`ReactiveFormsModule`), seleção de perfil (`Participante` ou `Administrador`) e redirecionamento automático para `/admin` ou `/participante`. |
-| `/participante` | **`PortalParticipanteComponent`** | `authGuard` | Captura facial via webcam (`getUserMedia` + `<canvas>` JPEG), aceite de consentimento **LGPD**, cadastro/revogação biométrica e inscrição em eventos/aulas abertos. |
-| `/admin` | **`PainelAdminComponent`** | `adminGuard` | Criação e controle de ciclo de vida de eventos (`Abrir Portaria` / `Encerrar`), modo **Totem** com câmera para check-in facial, **fallback manual** por documento/matrícula e lista de presença atualizada em tempo real via **SignalR**. |
+| `/participante` | **`PortalParticipanteComponent`** | `authGuard` | Captura facial via webcam (`getUserMedia` + `<canvas>` JPEG), aceite de consentimento **LGPD**, cadastro/revogação biométrica e inscrição em eventos/aulas abertos (exibindo apresentador/palestrante e descrição justificada). |
+| `/admin` | **`PainelAdminComponent`** | `adminGuard` | Criação, edição (**Alterar Dados**) e exclusão (**Excluir Evento**) de eventos com campo **Apresentador / Palestrante** e contadores de limite de caracteres, controle de portaria (`Abrir Portaria` / `Encerrar`), modo **Totem** com câmera para check-in facial, **fallback manual** por documento/matrícula e lista de presença atualizada em tempo real via **SignalR**. |
 
 Rotas desconhecidas ou raiz (`/` e `**`) redirecionam automaticamente para `/login`.
 
