@@ -61,6 +61,19 @@ services:
     networks:
       - olhar-presente-net
 
+  frontend-angular:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: olhar-presente-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    networks:
+      - olhar-presente-net
+
   # Opcional — ative com: docker compose --profile tools up -d
   pgadmin:
     profiles: ["tools"]
