@@ -11,5 +11,9 @@ public interface IBiometriaFacialRepositorio
         decimal limiarMinimo,
         CancellationToken cancellationToken = default);
     Task AdicionarAsync(BiometriaFacial biometria, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BiometriaFacial>> ListarExpiradasAsync(
+        DateTime referenciaUtc,
+        int limite = 100,
+        CancellationToken cancellationToken = default);
     void Remover(BiometriaFacial biometria);
 }

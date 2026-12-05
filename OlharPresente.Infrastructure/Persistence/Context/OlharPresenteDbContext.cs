@@ -11,6 +11,7 @@ public class OlharPresenteDbContext(DbContextOptions<OlharPresenteDbContext> opt
 {
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<BiometriaFacial> BiometriasFaciais => Set<BiometriaFacial>();
+    public DbSet<AuditoriaConsentimentoBiometrico> AuditoriasConsentimentoBiometrico => Set<AuditoriaConsentimentoBiometrico>();
     public DbSet<EventoAula> EventosAulas => Set<EventoAula>();
     public DbSet<Inscricao> Inscricoes => Set<Inscricao>();
     public DbSet<RegistroPresenca> RegistrosPresenca => Set<RegistroPresenca>();

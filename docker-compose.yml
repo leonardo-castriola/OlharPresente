@@ -63,6 +63,8 @@ services:
       AdminInicial__Senha: ${ADMIN_INICIAL_SENHA:-}
       AdminInicial__NomeCompleto: ${ADMIN_INICIAL_NOME:-}
       AdminInicial__Documento: ${ADMIN_INICIAL_DOCUMENTO:-}
+      BiometriaGovernanca__DiasRetencao: ${BIOMETRIA_DIAS_RETENCAO:-365}
+      BiometriaGovernanca__VersaoTermoAtual: ${BIOMETRIA_VERSAO_TERMO:-1.0}
     networks:
       - olhar-presente-net
 

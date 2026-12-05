@@ -14,6 +14,19 @@ namespace OlharPresente.Api.Controllers;
 [Authorize]
 public class BiometriaController : ControllerBase
 {
+    [HttpGet("termo-atual")]
+    public ActionResult<TermoConsentimentoBiometriaResponse> ObterTermoAtual(
+        [FromServices] PoliticaRetencaoBiometriaOptions politica)
+    {
+        var diasRetencao = Math.Max(1, politica.DiasRetencao);
+        return Ok(new TermoConsentimentoBiometriaResponse(
+            VersaoTermo: politica.VersaoTermoAtual,
+            FinalidadeTratamento: politica.FinalidadePadrao,
+            DiasRetencao: diasRetencao,
+            AvisoDescarteImagem: "A fotografia capturada é descartada imediatamente em memória após a extração do vetor matemático de 512 dimensões.",
+            AvisoRevogacao: $"O vetor facial é retido por até {diasRetencao} dias (renovável em caso de recadastro) e pode ser revogado e excluído a qualquer momento pelo titular."));
+    }
+
     [HttpPost]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(LimitesUploadImagemOptions.TamanhoMaximoBytesPadrao)]
