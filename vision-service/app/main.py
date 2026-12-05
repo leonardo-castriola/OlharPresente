@@ -1,8 +1,12 @@
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.responses import RedirectResponse
 from app.motor_facial import MotorFacial
 from app.schemas import ExtracaoVetorResponse
+
+APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
+IS_PRODUCTION = APP_ENV == "production"
 
 motor: MotorFacial | None = None
 
@@ -19,13 +23,17 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="OlharPresente - Microserviço de Visão Computacional",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    docs_url=None if IS_PRODUCTION else "/docs",
+    redoc_url=None if IS_PRODUCTION else "/redoc",
+    openapi_url=None if IS_PRODUCTION else "/openapi.json",
 )
 
 
-@app.get("/", include_in_schema=False)
-def root():
-    return RedirectResponse(url="/docs")
+if not IS_PRODUCTION:
+    @app.get("/", include_in_schema=False)
+    def root():
+        return RedirectResponse(url="/docs")
 
 
 @app.get("/health")

@@ -1,3 +1,7 @@
+# Base comum do OlharPresente (segura por padrão: sem segredos hardcoded e sem expor portas internas).
+# - Desenvolvimento local: `docker compose up --build` (carrega automaticamente docker-compose.override.yml)
+# - Produção: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`
+
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -6,9 +10,6 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-olhar_presente_db}
       POSTGRES_USER: ${POSTGRES_USER:-olhar_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-olhar_senha_segura}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,8 +27,8 @@ services:
       dockerfile: Dockerfile
     container_name: olhar-presente-vision
     restart: unless-stopped
-    ports:
-      - "${VISION_PORT:-8000}:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-production}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 15s
@@ -49,15 +50,16 @@ services:
       vision-service:
         condition: service_healthy
     environment:
-      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-olhar_presente_db};Username=${POSTGRES_USER:-olhar_admin};Password=${POSTGRES_PASSWORD:-olhar_senha_segura}
-      Jwt__ChaveSecreta: ${JWT_CHAVE_SECRETA:-ChaveSuperSecretaDoProjetoOlharPresente2026ComMaisDe32Caracteres!}
       Jwt__Emissor: ${JWT_EMISSOR:-OlharPresente.Api}
       Jwt__Audiencia: ${JWT_AUDIENCIA:-OlharPresente.Web}
       ServicosExternos__VisionServiceUrl: ${VISION_SERVICE_URL:-http://vision-service:8000}
-    ports:
-      - "${API_PORT:-5295}:8080"
+      Database__AplicarMigrationsNoStartup: ${APLICAR_MIGRATIONS_NO_STARTUP:-false}
+      AdminInicial__Email: ${ADMIN_INICIAL_EMAIL:-}
+      AdminInicial__Senha: ${ADMIN_INICIAL_SENHA:-}
+      AdminInicial__NomeCompleto: ${ADMIN_INICIAL_NOME:-}
+      AdminInicial__Documento: ${ADMIN_INICIAL_DOCUMENTO:-}
     networks:
       - olhar-presente-net
 
@@ -69,31 +71,11 @@ services:
     restart: unless-stopped
     depends_on:
       - api
-    ports:
-      - "${FRONTEND_PORT:-4200}:80"
-    networks:
-      - olhar-presente-net
-
-  pgadmin:
-    image: dpage/pgadmin4:latest
-    container_name: olhar-presente-pgadmin
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@olharpresente.com}
-      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
-    ports:
-      - "${PGADMIN_PORT:-5050}:80"
-    volumes:
-      - pgadmin_data:/var/lib/pgadmin
     networks:
       - olhar-presente-net
 
 volumes:
   postgres_data:
-  pgadmin_data:
 
 networks:
   olhar-presente-net:
