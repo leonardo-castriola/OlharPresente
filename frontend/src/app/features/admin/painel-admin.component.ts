@@ -20,11 +20,12 @@ import {
   InscritoPresencaDto
 } from '../../core/models/evento.model';
 import { CheckInResponse } from '../../core/models/biometria-checkin.model';
+import { BotaoTemaComponent } from '../../shared/botao-tema.component';
 
 @Component({
   selector: 'app-painel-admin',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, DatePipe],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, DatePipe, BotaoTemaComponent],
   template: `
     <div class="admin-container">
       <header class="topo">
@@ -32,7 +33,10 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
           <h2>OlharPresente — Painel do Administrador</h2>
           <span>Organizador: <strong>{{ authService.usuarioAtual()?.nomeCompleto }}</strong></span>
         </div>
-        <button type="button" class="btn-sair" (click)="authService.logout()">Sair</button>
+        <div class="acoes-topo">
+          <app-botao-tema />
+          <button type="button" class="btn-sair" (click)="authService.logout()">Sair</button>
+        </div>
       </header>
 
       @if (mensagemErro()) {

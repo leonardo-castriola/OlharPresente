@@ -4,13 +4,17 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { EnumPerfilUsuario } from '../../core/models/auth.model';
+import { BotaoTemaComponent } from '../../shared/botao-tema.component';
 
 @Component({
   selector: 'app-autenticacao',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, BotaoTemaComponent],
   template: `
     <div class="auth-container">
+      <div class="auth-topo-tema">
+        <app-botao-tema />
+      </div>
       <div class="auth-card">
         <header class="auth-header">
           <span class="auth-pill">Reconhecimento Facial & LGPD</span>
@@ -145,12 +149,18 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
   `,
   styles: [`
     .auth-container {
+      position: relative;
       min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(160deg, #e9eef7 0%, #f4f6fa 55%, #e6effc 100%);
+      background: var(--cor-fundo-auth);
       padding: 1.5rem;
+    }
+    .auth-topo-tema {
+      position: absolute;
+      top: 1.25rem;
+      right: 1.25rem;
     }
     .auth-card {
       background: var(--cor-superficie);

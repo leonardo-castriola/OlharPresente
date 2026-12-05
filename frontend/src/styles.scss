@@ -6,9 +6,13 @@
 :root {
   /* Superfícies e fundos (cinza-ardósia suave — reduz fadiga visual) */
   --cor-fundo-app: #f3f5f9;
+  --cor-fundo-auth: linear-gradient(160deg, #e9eef7 0%, #f4f6fa 55%, #e6effc 100%);
   --cor-superficie: #ffffff;
   --cor-superficie-suave: #f8fafc;
   --cor-superficie-elevada: #eef2f7;
+  --cor-linha-presente: #f0fdf4;
+  --cor-tag-presente-bg: #dcfce7;
+  --cor-tag-presente-texto: #166534;
 
   /* Textos */
   --cor-texto-principal: #0f172a;
@@ -76,6 +80,56 @@
   --foco-anel: 0 0 0 3px rgba(37, 99, 235, 0.35);
 
   --transicao-rapida: 0.15s ease;
+}
+
+/* Tema escuro suave opcional para a área de trabalho (não interfere no Totem) */
+:root[data-tema='escuro'] {
+  color-scheme: dark;
+
+  --cor-fundo-app: #0f172a;
+  --cor-fundo-auth: linear-gradient(160deg, #0b1220 0%, #0f172a 55%, #131f38 100%);
+  --cor-superficie: #162033;
+  --cor-superficie-suave: #1c283d;
+  --cor-superficie-elevada: #24324a;
+  --cor-linha-presente: rgba(22, 163, 74, 0.16);
+  --cor-tag-presente-bg: rgba(22, 163, 74, 0.24);
+  --cor-tag-presente-texto: #86efac;
+
+  --cor-texto-principal: #f8fafc;
+  --cor-texto-corpo: #e2e8f0;
+  --cor-texto-secundario: #cbd5e1;
+  --cor-texto-suave: #94a3b8;
+
+  --cor-borda: rgba(148, 163, 184, 0.22);
+  --cor-borda-forte: rgba(148, 163, 184, 0.36);
+
+  --cor-primaria: #3b82f6;
+  --cor-primaria-hover: #2563eb;
+  --cor-primaria-suave: rgba(59, 130, 246, 0.18);
+  --cor-primaria-borda: rgba(96, 165, 250, 0.42);
+
+  --cor-secundaria: #475569;
+  --cor-secundaria-hover: #334155;
+
+  --cor-sucesso-fundo: rgba(16, 185, 129, 0.16);
+  --cor-sucesso-borda: rgba(52, 211, 153, 0.4);
+  --cor-sucesso-texto: #6ee7b7;
+
+  --cor-aviso-fundo: rgba(245, 158, 11, 0.16);
+  --cor-aviso-borda: rgba(251, 191, 36, 0.42);
+  --cor-aviso-texto: #fcd34d;
+
+  --cor-erro-fundo: rgba(239, 68, 68, 0.16);
+  --cor-erro-borda: rgba(248, 113, 113, 0.42);
+  --cor-erro-texto: #fca5a5;
+
+  --cor-info-fundo: rgba(59, 130, 246, 0.16);
+  --cor-info-borda: rgba(96, 165, 250, 0.4);
+  --cor-info-texto: #93c5fd;
+
+  --sombra-card: 0 2px 6px rgba(0, 0, 0, 0.28);
+  --sombra-elevada: 0 14px 30px -6px rgba(0, 0, 0, 0.45);
+  --foco-anel: 0 0 0 3px rgba(96, 165, 250, 0.45);
 }
 
 *,
@@ -178,6 +232,31 @@ button:disabled {
 
 .btn-perigo:hover:not(:disabled) {
   background: #fee2e2;
+}
+
+.acoes-topo {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.btn-tema {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--cor-superficie);
+  color: var(--cor-texto-corpo);
+  border: 1px solid var(--cor-borda-forte);
+  padding: 0.5rem 0.85rem;
+  border-radius: var(--raio-sm);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-tema:hover:not(:disabled) {
+  background: var(--cor-superficie-elevada);
 }
 
 .btn-sair {
@@ -445,13 +524,13 @@ button:disabled {
 }
 
 .linha-presente {
-  background: #f0fdf4;
+  background: var(--cor-linha-presente);
 }
 
 .tag-presente {
   display: inline-block;
-  background: #dcfce7;
-  color: var(--cor-sucesso-hover);
+  background: var(--cor-tag-presente-bg);
+  color: var(--cor-tag-presente-texto);
   font-weight: 700;
   padding: 0.2rem 0.55rem;
   border-radius: var(--raio-pill);
