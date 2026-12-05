@@ -7,6 +7,7 @@ using OlharPresente.Domain.Interfaces;
 using OlharPresente.Infrastructure.ExternalServices;
 using OlharPresente.Infrastructure.Persistence.Context;
 using OlharPresente.Infrastructure.Persistence.Repositories;
+using OlharPresente.Infrastructure.Reports;
 using OlharPresente.Infrastructure.Security;
 
 namespace OlharPresente.Infrastructure;
@@ -37,6 +38,7 @@ public static class DependencyInjection
 
         services.AddScoped<IServicoCriptografiaSenha, ServicoCriptografiaSenha>();
         services.AddScoped<IServicoTokenJwt, ServicoTokenJwt>();
+        services.AddScoped<IGeradorRelatorioEventoPdf, GeradorRelatorioEventoPdf>();
 
         var urlVisao = configuration["ServicosExternos:VisionServiceUrl"] ?? "http://localhost:8000";
 
