@@ -17,7 +17,8 @@ OlharPresente/
 ├── .env.example                     # Modelo de variáveis de ambiente com placeholders seguros
 ├── .dockerignore
 ├── docs/
-│   └── GOVERNANCA_BIOMETRIA_LGPD.md # Documentação operacional de ciclo de vida, retenção e auditoria LGPD
+│   ├── GOVERNANCA_BIOMETRIA_LGPD.md # Documentação operacional de ciclo de vida, retenção e auditoria LGPD
+│   └── IMPLANTACAO_PRODUCAO.md      # Runbook de produção (TLS, migrations, limites, bootstrap e backups)
 ├── OlharPresente.Domain/            # Entidades, enums, interfaces, exceções e regras de negócio
 │   ├── Entities/
 │   │   ├── AuditoriaAlteracaoPerfil.cs
@@ -462,7 +463,7 @@ cp .env.example .env
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-> Em produção, `ASPNETCORE_ENVIRONMENT=Production` e `APP_ENV=production` desabilitam Swagger (`/swagger` e `/docs`), não expõem PostgreSQL, `vision-service` nem `pgAdmin` ao host e aplicam fail-fast caso falte algum segredo obrigatório. Recomenda-se terminar HTTPS/TLS em um reverse proxy à frente dos containers.
+> Em produção, `ASPNETCORE_ENVIRONMENT=Production` e `APP_ENV=production` desabilitam Swagger (`/swagger` e `/docs`), não expõem PostgreSQL, `vision-service` nem `pgAdmin` ao host, aplicam limites de memória/CPU nos containers e executam fail-fast caso falte algum segredo obrigatório. Consulte o runbook completo em [`docs/IMPLANTACAO_PRODUCAO.md`](docs/IMPLANTACAO_PRODUCAO.md) (exemplos de Caddy/Nginx TLS, migrations idempotentes, bootstrap de admin e backups criptografados).
 
 Serviços expostos por padrão:
 
@@ -527,6 +528,6 @@ cd frontend && npm test
 - [x] Estrutura inicial do frontend Angular 22 e camada `app/core/` (models, services REST, SignalR, `jwtInterceptor` e guards de rota)
 - [x] Telas e rotas do frontend web: autenticação (`/login`), portal do participante com webcam LGPD (`/participante`), painel administrativo (`/admin`) e janela independente do Totem com banner, cor de fundo com contraste automático WCAG e fechamento automático no prazo (`/totem/:eventoId`)
 - [x] Dockerização completa do frontend (`frontend/Dockerfile`, `nginx.conf` e serviço `frontend-angular` no `docker-compose.yml`)
-- [x] Endurecimento de segurança e prontidão para produção: bloqueio de elevação de privilégio no cadastro público, bootstrap/promoção auditável de administradores, validação *fail-fast* de segredos, separação `dev`/`prod` no Docker Compose (Swagger/OpenAPI desabilitados e portas internas fechadas em produção), limites de upload/dimensões/*magic bytes*/rate limiting/concorrência/timeout, idempotência sob concorrência no check-in (`23505`) e governança biométrica LGPD com versionamento de termo, retenção, descarte automático e trilha de auditoria ([`docs/GOVERNANCA_BIOMETRIA_LGPD.md`](docs/GOVERNANCA_BIOMETRIA_LGPD.md))
-- [x] Cobertura de testes automatizados validada nas três frentes: backend `.NET` (`42` testes xUnit), `vision-service` (`9` testes `pytest`) e frontend Angular (`2` testes Vitest + build de produção)
-- [ ] Expansão futura de testes de integração E2E com navegador e validação jurídica/DPO antes de produção pública
+- [x] Endurecimento de segurança e prontidão para produção: bloqueio de elevação de privilégio no cadastro público, bootstrap/promoção com auditoria persistente (`auditoria_alteracao_perfil`), validação *fail-fast* de segredos, separação `dev`/`prod` no Docker Compose (limites de container, `ForwardedHeaders` parametrizável, `/health`, Swagger/OpenAPI desabilitados e portas internas fechadas em produção), frontend com `environment.prod.ts` e proxy `/api` + `/hubs` no Nginx com headers HTTP de segurança, limites de upload/dimensões/*magic bytes*/rate limiting/concorrência/timeout, idempotência sob concorrência no check-in (`23505`), governança biométrica LGPD com `GET /api/biometria/minha-auditoria` ([`docs/GOVERNANCA_BIOMETRIA_LGPD.md`](docs/GOVERNANCA_BIOMETRIA_LGPD.md)) e runbook operacional ([`docs/IMPLANTACAO_PRODUCAO.md`](docs/IMPLANTACAO_PRODUCAO.md))
+- [x] Cobertura de testes automatizados validada em todas as camadas: backend `.NET` (`46` testes unitários xUnit + `5` testes E2E de integração contra PostgreSQL/pgvector), `vision-service` (`9` testes `pytest`) e frontend Angular (`2` testes Vitest + build de produção sem referências a `localhost`)
+- [ ] Validação institucional (DPO/Jurídico) e execução do checklist de implantação no servidor de produção final
