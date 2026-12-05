@@ -30,8 +30,21 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
       </header>
 
       @if (feedbackGlobal(); as feedback) {
-        <div [class]="feedback.tipo === 'sucesso' ? 'banner-sucesso' : 'banner-erro'">
-          {{ feedback.texto }}
+        <div
+          [class]="feedback.tipo === 'sucesso' ? 'banner-sucesso' : 'banner-erro'"
+          [attr.role]="feedback.tipo === 'erro' ? 'alert' : 'status'"
+          aria-live="polite">
+          @if (feedback.tipo === 'sucesso') {
+            <svg class="banner-icone" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+            </svg>
+          } @else {
+            <svg class="banner-icone" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+          }
+          <span class="banner-corpo">{{ feedback.texto }}</span>
+          <button type="button" class="banner-fechar" aria-label="Fechar aviso" (click)="feedbackGlobal.set(null)">×</button>
         </div>
       }
 
@@ -43,6 +56,12 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
             Capture uma foto nítida do seu rosto em local iluminado. A imagem original é descartada
             imediatamente após a extração do vetor matemático.
           </p>
+
+          <ol class="passos-biometria" aria-label="Etapas para cadastrar biometria">
+            <li [class.concluido]="cameraAtiva()">1. Ativar câmera</li>
+            <li [class.concluido]="consentimentoLgpd">2. Aceitar termo LGPD</li>
+            <li [class.pronto]="cameraAtiva() && consentimentoLgpd">3. Capturar e salvar</li>
+          </ol>
 
           <div class="area-camera">
             <video #videoElement autoplay playsinline [hidden]="!cameraAtiva()"></video>
@@ -106,9 +125,9 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
           </div>
 
           @if (carregandoEventos()) {
-            <p>Carregando programação...</p>
+            <div class="estado-vazio" role="status"><p>Carregando programação...</p></div>
           } @else if (eventos().length === 0) {
-            <p class="vazio">Nenhum evento ou aula aberto no momento.</p>
+            <div class="estado-vazio"><p>Nenhum evento ou aula aberto no momento.</p></div>
           } @else {
             <div class="lista-eventos">
               @for (evento of eventos(); track evento.id) {
@@ -153,7 +172,36 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
     .grade-principal { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.5rem; }
     @media (max-width: 860px) { .grade-principal { grid-template-columns: 1fr; } }
     .card h3 { margin-top: 0; color: var(--cor-texto-principal); }
-    .descricao { font-size: 0.875rem; color: var(--cor-texto-secundario); line-height: 1.5; }
+    .descricao { font-size: 0.9rem; color: var(--cor-texto-secundario); line-height: 1.5; }
+    .passos-biometria {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.45rem;
+      padding: 0;
+      margin: 0.85rem 0 0;
+    }
+    @media (max-width: 520px) { .passos-biometria { grid-template-columns: 1fr; } }
+    .passos-biometria li {
+      font-size: 0.76rem;
+      font-weight: 600;
+      text-align: center;
+      padding: 0.4rem 0.5rem;
+      border-radius: var(--raio-sm);
+      background: var(--cor-superficie-elevada);
+      color: var(--cor-texto-secundario);
+      border: 1px solid var(--cor-borda);
+    }
+    .passos-biometria li.concluido {
+      background: var(--cor-sucesso-fundo);
+      color: var(--cor-sucesso-texto);
+      border-color: var(--cor-sucesso-borda);
+    }
+    .passos-biometria li.pronto {
+      background: var(--cor-primaria-suave);
+      color: var(--cor-primaria-hover);
+      border-color: var(--cor-primaria-borda);
+    }
     .area-camera {
       width: 100%;
       aspect-ratio: 4 / 3;

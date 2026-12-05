@@ -229,7 +229,44 @@ button:disabled {
   opacity: 1;
 }
 
-/* Banners e cards de feedback compartilhados */
+/* Banners e cards de feedback compartilhados (ícone + texto, acessíveis) */
+.banner-sucesso,
+.banner-erro,
+.card-confirmado,
+.card-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  line-height: 1.45;
+}
+
+.banner-icone {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.banner-corpo {
+  flex: 1;
+  min-width: 0;
+}
+
+.banner-fechar {
+  background: transparent;
+  border: none;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+  border-radius: var(--raio-sm);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.banner-fechar:hover {
+  opacity: 1;
+  background: rgba(15, 23, 42, 0.08);
+}
+
 .banner-sucesso {
   background: var(--cor-sucesso-fundo);
   color: var(--cor-sucesso-texto);
@@ -275,6 +312,25 @@ button:disabled {
   padding: 1rem;
   border-radius: var(--raio-md);
   font-size: 0.92rem;
+}
+
+.estado-vazio {
+  background: var(--cor-superficie-suave);
+  border: 1px dashed var(--cor-borda-forte);
+  border-radius: var(--raio-md);
+  padding: 1.5rem 1.25rem;
+  text-align: center;
+  color: var(--cor-texto-secundario);
+  font-size: 0.92rem;
+}
+
+.estado-vazio p {
+  margin: 0;
+}
+
+.tabela-wrapper {
+  width: 100%;
+  overflow-x: auto;
 }
 
 /* Tabela e tags de presença compartilhadas */
