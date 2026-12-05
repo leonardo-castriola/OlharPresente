@@ -143,57 +143,52 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
       font-family: system-ui, -apple-system, sans-serif;
     }
     .auth-card {
-      background: #ffffff;
+      background: var(--cor-superficie);
       width: 100%;
-      max-width: 420px;
-      border-radius: 12px;
+      max-width: 430px;
+      border-radius: var(--raio-lg);
       padding: 2rem;
-      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--cor-borda);
+      box-shadow: var(--sombra-elevada);
     }
     .auth-header { text-align: center; margin-bottom: 1.5rem; }
-    .auth-header h1 { margin: 0; color: #0f172a; font-size: 1.75rem; }
-    .auth-header p { margin: 0.25rem 0 0; color: #64748b; font-size: 0.9rem; }
+    .auth-header h1 { margin: 0; color: var(--cor-texto-principal); font-size: 1.75rem; }
+    .auth-header p { margin: 0.25rem 0 0; color: var(--cor-texto-suave); font-size: 0.9rem; }
     .tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 0.5rem;
-      background: #f1f5f9;
+      gap: 0.45rem;
+      background: var(--cor-superficie-elevada);
       padding: 0.25rem;
-      border-radius: 8px;
+      border-radius: var(--raio-md);
       margin-bottom: 1.25rem;
     }
     .tabs button {
       border: none;
       background: transparent;
-      padding: 0.6rem;
-      border-radius: 6px;
+      padding: 0.62rem;
+      border-radius: var(--raio-sm);
       font-weight: 600;
-      color: #475569;
+      color: var(--cor-texto-secundario);
       cursor: pointer;
     }
     .tabs button.ativa {
-      background: #ffffff;
-      color: #2563eb;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      background: var(--cor-superficie);
+      color: var(--cor-primaria);
+      box-shadow: var(--sombra-card);
     }
     .formulario { display: flex; flex-direction: column; gap: 1rem; }
-    label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; font-weight: 600; color: #334155; }
+    label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; font-weight: 600; color: var(--cor-texto-corpo); }
     input, select {
-      padding: 0.65rem 0.75rem;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
+      padding: 0.68rem 0.78rem;
+      border: 1px solid var(--cor-borda-forte);
+      border-radius: var(--raio-sm);
       font-size: 0.95rem;
+      color: var(--cor-texto-principal);
+      background: var(--cor-superficie);
     }
-    .campo-senha {
-      position: relative;
-      display: flex;
-      align-items: center;
-    }
-    .campo-senha input {
-      width: 100%;
-      box-sizing: border-box;
-      padding-right: 2.75rem;
-    }
+    .campo-senha { position: relative; display: flex; align-items: center; }
+    .campo-senha input { width: 100%; padding-right: 2.75rem; }
     .btn-toggle-senha {
       position: absolute;
       right: 0.4rem;
@@ -205,31 +200,17 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
       border: none;
       border-radius: 5px;
       background: transparent;
-      color: #64748b;
-      cursor: pointer;
-      transition: color 0.15s, background-color 0.15s;
-    }
-    .btn-toggle-senha:hover {
-      color: #0f172a;
-      background: #f1f5f9;
-    }
-    .btn-primario {
-      margin-top: 0.5rem;
-      padding: 0.75rem;
-      background: #2563eb;
-      color: #ffffff;
-      border: none;
-      border-radius: 6px;
-      font-weight: 600;
+      color: var(--cor-texto-suave);
       cursor: pointer;
     }
-    .btn-primario:disabled { background: #94a3b8; cursor: not-allowed; }
+    .btn-toggle-senha:hover { color: var(--cor-texto-principal); background: var(--cor-superficie-elevada); }
+    .btn-primario { margin-top: 0.5rem; padding: 0.75rem; }
     .alerta-erro {
-      background: #fef2f2;
-      color: #b91c1c;
-      border: 1px solid #fecaca;
-      padding: 0.75rem;
-      border-radius: 6px;
+      background: var(--cor-erro-fundo);
+      color: var(--cor-erro-texto);
+      border: 1px solid var(--cor-erro-borda);
+      padding: 0.75rem 0.9rem;
+      border-radius: var(--raio-sm);
       font-size: 0.875rem;
       margin-bottom: 1rem;
     }

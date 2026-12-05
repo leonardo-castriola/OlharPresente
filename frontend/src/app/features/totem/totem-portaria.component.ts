@@ -387,39 +387,23 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
       font-weight: 700;
       font-variant-numeric: tabular-nums;
     }
-    .badge-tempo.alerta { background: #fef3c7; color: #92400e; border-color: #f59e0b; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .badge-tempo.alerta { background: #fef3c7; color: var(--cor-aviso-texto); border-color: #f59e0b; }
     .estado-central { text-align: center; padding: 2.5rem 1.5rem; }
-    .card-expirado { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
+    .card-expirado { border-color: var(--cor-erro-borda); background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
     .card-expirado h2 { margin-top: 0; }
     .grade-totem { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.25rem; }
     @media (max-width: 760px) { .grade-totem { grid-template-columns: 1fr; } }
-    .box-camera { background: #0f172a; border-radius: 8px; overflow: hidden; min-height: 280px; display: flex; flex-direction: column; justify-content: center; }
+    .box-camera { background: var(--cor-escuro-fundo); border-radius: var(--raio-md); overflow: hidden; min-height: 280px; display: flex; flex-direction: column; justify-content: center; }
     video { width: 100%; height: 280px; object-fit: cover; transform: scaleX(-1); }
     .placeholder-totem { display: flex; justify-content: center; align-items: center; height: 280px; }
-    .controles-totem { display: flex; gap: 0.5rem; padding: 0.65rem; background: #1e293b; }
-    .btn-primario { background: #2563eb; color: #fff; border: none; padding: 0.7rem 1.1rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
-    .btn-secundario { background: #334155; color: #fff; border: none; padding: 0.6rem 1rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
-    .btn-secundario:disabled { background: #94a3b8; cursor: not-allowed; }
-    .btn-capturar { flex: 1; background: #16a34a; color: #fff; border: none; padding: 0.65rem; border-radius: 6px; font-weight: 700; cursor: pointer; }
-    .btn-capturar:disabled { background: #94a3b8; cursor: not-allowed; }
-    .btn-link { background: none; border: none; color: #2563eb; font-weight: 600; cursor: pointer; }
-    .card-confirmado { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; padding: 0.9rem; border-radius: 8px; margin-bottom: 1rem; }
-    .card-aviso { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; padding: 0.9rem; border-radius: 8px; margin-bottom: 1rem; }
-    .fallback-form { background: #f8fafc; padding: 0.9rem; border-radius: 8px; border: 1px solid #e2e8f0; }
+    .controles-totem { display: flex; gap: 0.5rem; padding: 0.65rem; background: var(--cor-escuro-superficie); }
+    .fallback-form { background: var(--cor-superficie-suave); padding: 0.9rem; border-radius: var(--raio-md); border: 1px solid var(--cor-borda); }
     .fallback-form h4 { margin: 0 0 0.25rem; font-size: 0.95rem; }
     .linha-fallback { display: flex; gap: 0.5rem; margin-top: 0.65rem; }
-    .linha-fallback input { flex: 1; min-width: 0; padding: 0.55rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; }
+    .linha-fallback input { flex: 1; min-width: 0; padding: 0.58rem 0.7rem; border: 1px solid var(--cor-borda-forte); border-radius: var(--raio-sm); font-size: 0.9rem; }
     .topo-lista { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
-    .topo-lista h3 { margin: 0; font-size: 1.1rem; color: #0f172a; }
-    .tabela-presenca { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    .tabela-presenca th, .tabela-presenca td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid #e2e8f0; }
-    .linha-presente { background: #f0fdf4; }
-    .tag-presente { background: #dcfce7; color: #166534; font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; }
-    .tag-ausente { background: #f1f5f9; color: #64748b; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; }
-    .banner-erro { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 0.85rem; border-radius: 8px; }
-    .aviso-portaria { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
-    .vazio { color: #64748b; margin: 0.5rem 0 0; }
+    .topo-lista h3 { margin: 0; font-size: 1.1rem; color: var(--cor-texto-principal); }
+    .vazio { color: var(--cor-texto-suave); margin: 0.5rem 0 0; }
   `]
 })
 export class TotemPortariaComponent implements OnInit, OnDestroy {
