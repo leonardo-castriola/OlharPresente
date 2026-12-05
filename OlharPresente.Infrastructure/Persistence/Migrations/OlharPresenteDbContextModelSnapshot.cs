@@ -17,7 +17,7 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205103106_AdicionarApresentadorEvento";
+    public override string LastMigrationId => "20261205222918_AdicionarGovernancaBiometriaLgpd";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -28,6 +28,49 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
 
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("OlharPresente.Domain.Entities.AuditoriaConsentimentoBiometrico", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int>("Acao")
+                    .HasColumnType("integer")
+                    .HasColumnName("acao");
+
+                b.Property<string>("Finalidade")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("finalidade");
+
+                b.Property<string>("Observacao")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("observacao");
+
+                b.Property<DateTime>("OcorridoEmUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ocorrido_em_utc");
+
+                b.Property<Guid>("UsuarioId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("usuario_id");
+
+                b.Property<string>("VersaoTermo")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("versao_termo");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UsuarioId", "OcorridoEmUtc");
+
+                b.ToTable("auditoria_consentimento_biometrico");
+            });
 
         modelBuilder.Entity("OlharPresente.Domain.Entities.BiometriaFacial", b =>
             {
@@ -48,9 +91,25 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("data_consentimento");
 
+                b.Property<DateTime>("DataExpiracaoRetencao")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("data_expiracao_retencao");
+
+                b.Property<string>("FinalidadeTratamento")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("finalidade_tratamento");
+
                 b.Property<Guid>("UsuarioId")
                     .HasColumnType("uuid")
                     .HasColumnName("usuario_id");
+
+                b.Property<string>("VersaoTermoConsentimento")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("versao_termo_consentimento");
 
                 b.Property<Vector>("VetorFacial")
                     .IsRequired()
@@ -58,6 +117,8 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("vetor_facial");
 
                 b.HasKey("Id");
+
+                b.HasIndex("DataExpiracaoRetencao");
 
                 b.HasIndex("UsuarioId")
                     .IsUnique();

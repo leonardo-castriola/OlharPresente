@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using OlharPresente.Api.BackgroundServices;
 using OlharPresente.Api.Extensions;
 using OlharPresente.Api.Hubs;
 using OlharPresente.Api.Middlewares;
@@ -95,16 +96,25 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
+// Política de retenção e governança biométrica (LGPD)
+var politicaBiometria = builder.Configuration
+    .GetSection(PoliticaRetencaoBiometriaOptions.Secao)
+    .Get<PoliticaRetencaoBiometriaOptions>() ?? new PoliticaRetencaoBiometriaOptions();
+builder.Services.AddSingleton(politicaBiometria);
+
 // Casos de Uso (Application)
 builder.Services.AddScoped<RegistrarUsuarioUseCase>();
 builder.Services.AddScoped<AlterarPerfilUsuarioUseCase>();
 builder.Services.AddScoped<LoginUseCase>();
 builder.Services.AddScoped<CadastrarBiometriaUseCase>();
 builder.Services.AddScoped<RevogarBiometriaUseCase>();
+builder.Services.AddScoped<DescartarBiometriasExpiradasUseCase>();
 builder.Services.AddScoped<CriarEventoAulaUseCase>();
 builder.Services.AddScoped<InscreverParticipanteUseCase>();
 builder.Services.AddScoped<RealizarCheckInFacialUseCase>();
 builder.Services.AddScoped<RealizarCheckInManualUseCase>();
+
+builder.Services.AddHostedService<LimpezaBiometriaExpiradaWorker>();
 
 // SignalR e Notificador
 builder.Services.AddSignalR();

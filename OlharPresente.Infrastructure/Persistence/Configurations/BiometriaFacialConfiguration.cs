@@ -27,9 +27,21 @@ public class BiometriaFacialConfiguration : IEntityTypeConfiguration<BiometriaFa
 
         builder.Property(b => b.ConsentimentoLgpdAceito).HasColumnName("consentimento_lgpd").IsRequired();
         builder.Property(b => b.DataConsentimento).HasColumnName("data_consentimento").IsRequired();
+        builder.Property(b => b.VersaoTermoConsentimento)
+            .HasColumnName("versao_termo_consentimento")
+            .HasMaxLength(BiometriaFacial.TamanhoMaximoVersaoTermo)
+            .IsRequired();
+        builder.Property(b => b.FinalidadeTratamento)
+            .HasColumnName("finalidade_tratamento")
+            .HasMaxLength(BiometriaFacial.TamanhoMaximoFinalidade)
+            .IsRequired();
+        builder.Property(b => b.DataExpiracaoRetencao)
+            .HasColumnName("data_expiracao_retencao")
+            .IsRequired();
         builder.Property(b => b.AtualizadoEm).HasColumnName("atualizado_em").IsRequired();
 
         builder.HasIndex(b => b.UsuarioId).IsUnique();
+        builder.HasIndex(b => b.DataExpiracaoRetencao);
         builder.HasIndex(b => b.VetorFacial)
             .HasMethod("hnsw")
             .HasOperators("vector_cosine_ops");

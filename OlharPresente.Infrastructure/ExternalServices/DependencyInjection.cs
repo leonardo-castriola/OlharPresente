@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<OlharPresenteDbContext>());
         services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
         services.AddScoped<IBiometriaFacialRepositorio, BiometriaFacialRepositorio>();
+        services.AddScoped<IAuditoriaConsentimentoRepositorio, AuditoriaConsentimentoRepositorio>();
         services.AddScoped<IEventoAulaRepositorio, EventoAulaRepositorio>();
         services.AddScoped<IInscricaoRepositorio, InscricaoRepositorio>();
         services.AddScoped<IRegistroPresencaRepositorio, RegistroPresencaRepositorio>();

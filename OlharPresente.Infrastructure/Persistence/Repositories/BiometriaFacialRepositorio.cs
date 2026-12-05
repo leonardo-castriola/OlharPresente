@@ -32,6 +32,7 @@ public class BiometriaFacialRepositorio(OlharPresenteDbContext context) : IBiome
             WHERE i.evento_aula_id = @eventoId
               AND i.status = @statusConfirmada
               AND u.ativo = TRUE
+              AND b.data_expiracao_retencao > NOW()
               AND (1 - (b.vetor_facial <=> @vetor)) >= @limiar
             ORDER BY b.vetor_facial <=> @vetor ASC
             LIMIT 1;
@@ -61,6 +62,16 @@ public class BiometriaFacialRepositorio(OlharPresenteDbContext context) : IBiome
 
     public async Task AdicionarAsync(BiometriaFacial biometria, CancellationToken cancellationToken = default)
         => await context.BiometriasFaciais.AddAsync(biometria, cancellationToken);
+
+    public async Task<IReadOnlyList<BiometriaFacial>> ListarExpiradasAsync(
+        DateTime referenciaUtc,
+        int limite = 100,
+        CancellationToken cancellationToken = default)
+        => await context.BiometriasFaciais
+            .Where(b => b.DataExpiracaoRetencao <= referenciaUtc)
+            .OrderBy(b => b.DataExpiracaoRetencao)
+            .Take(limite)
+            .ToListAsync(cancellationToken);
 
     public void Remover(BiometriaFacial biometria)
         => context.BiometriasFaciais.Remove(biometria);
