@@ -13,19 +13,24 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
     <div class="auth-container">
       <div class="auth-card">
         <header class="auth-header">
+          <span class="auth-pill">Reconhecimento Facial & LGPD</span>
           <h1>OlharPresente</h1>
           <p>Controle de presença inteligente para eventos e aulas</p>
         </header>
 
-        <div class="tabs">
+        <div class="tabs" role="tablist" aria-label="Modo de acesso">
           <button
             type="button"
+            role="tab"
+            [attr.aria-selected]="!modoRegistro()"
             [class.ativa]="modoRegistro() === false"
             (click)="alternarModo(false)">
             Entrar
           </button>
           <button
             type="button"
+            role="tab"
+            [attr.aria-selected]="modoRegistro()"
             [class.ativa]="modoRegistro() === true"
             (click)="alternarModo(true)">
             Criar Conta
@@ -33,14 +38,19 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
         </div>
 
         @if (mensagemErro()) {
-          <div class="alerta-erro">{{ mensagemErro() }}</div>
+          <div class="alerta-erro" role="alert" aria-live="assertive">
+            <svg class="banner-icone" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <span>{{ mensagemErro() }}</span>
+          </div>
         }
 
         @if (!modoRegistro()) {
           <form [formGroup]="formLogin" (ngSubmit)="enviarLogin()" class="formulario">
             <label>
               E-mail
-              <input type="email" formControlName="email" placeholder="seu@email.com" />
+              <input type="email" formControlName="email" autocomplete="email" placeholder="seu@email.com" />
             </label>
 
             <label>
@@ -49,6 +59,7 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
                 <input
                   [type]="mostrarSenha() ? 'text' : 'password'"
                   formControlName="senha"
+                  autocomplete="current-password"
                   placeholder="••••••" />
                 <button
                   type="button"
@@ -138,22 +149,33 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #0f172a;
+      background: linear-gradient(160deg, #e9eef7 0%, #f4f6fa 55%, #e6effc 100%);
       padding: 1.5rem;
-      font-family: system-ui, -apple-system, sans-serif;
     }
     .auth-card {
       background: var(--cor-superficie);
       width: 100%;
-      max-width: 430px;
+      max-width: 440px;
       border-radius: var(--raio-lg);
-      padding: 2rem;
+      padding: 2.15rem;
       border: 1px solid var(--cor-borda);
       box-shadow: var(--sombra-elevada);
     }
     .auth-header { text-align: center; margin-bottom: 1.5rem; }
+    .auth-pill {
+      display: inline-block;
+      background: var(--cor-primaria-suave);
+      color: var(--cor-primaria-hover);
+      border: 1px solid var(--cor-primaria-borda);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 0.2rem 0.65rem;
+      border-radius: var(--raio-pill);
+      margin-bottom: 0.65rem;
+    }
     .auth-header h1 { margin: 0; color: var(--cor-texto-principal); font-size: 1.75rem; }
-    .auth-header p { margin: 0.25rem 0 0; color: var(--cor-texto-suave); font-size: 0.9rem; }
+    .auth-header p { margin: 0.3rem 0 0; color: var(--cor-texto-secundario); font-size: 0.92rem; }
     .tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -166,7 +188,8 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
     .tabs button {
       border: none;
       background: transparent;
-      padding: 0.62rem;
+      min-height: 40px;
+      padding: 0.6rem;
       border-radius: var(--raio-sm);
       font-weight: 600;
       color: var(--cor-texto-secundario);
@@ -178,9 +201,10 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
       box-shadow: var(--sombra-card);
     }
     .formulario { display: flex; flex-direction: column; gap: 1rem; }
-    label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; font-weight: 600; color: var(--cor-texto-corpo); }
+    label { display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.875rem; font-weight: 600; color: var(--cor-texto-corpo); }
     input, select {
-      padding: 0.68rem 0.78rem;
+      min-height: 44px;
+      padding: 0.68rem 0.8rem;
       border: 1px solid var(--cor-borda-forte);
       border-radius: var(--raio-sm);
       font-size: 0.95rem;
@@ -188,15 +212,15 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
       background: var(--cor-superficie);
     }
     .campo-senha { position: relative; display: flex; align-items: center; }
-    .campo-senha input { width: 100%; padding-right: 2.75rem; }
+    .campo-senha input { width: 100%; padding-right: 2.85rem; }
     .btn-toggle-senha {
       position: absolute;
-      right: 0.4rem;
+      right: 0.45rem;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 2rem;
-      height: 2rem;
+      width: 2.15rem;
+      height: 2.15rem;
       border: none;
       border-radius: 5px;
       background: transparent;
@@ -204,12 +228,15 @@ import { EnumPerfilUsuario } from '../../core/models/auth.model';
       cursor: pointer;
     }
     .btn-toggle-senha:hover { color: var(--cor-texto-principal); background: var(--cor-superficie-elevada); }
-    .btn-primario { margin-top: 0.5rem; padding: 0.75rem; }
+    .btn-primario { margin-top: 0.5rem; min-height: 46px; font-size: 0.96rem; }
     .alerta-erro {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
       background: var(--cor-erro-fundo);
       color: var(--cor-erro-texto);
       border: 1px solid var(--cor-erro-borda);
-      padding: 0.75rem 0.9rem;
+      padding: 0.8rem 0.9rem;
       border-radius: var(--raio-sm);
       font-size: 0.875rem;
       margin-bottom: 1rem;

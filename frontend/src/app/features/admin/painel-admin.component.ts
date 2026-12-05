@@ -36,11 +36,23 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
       </header>
 
       @if (mensagemErro()) {
-        <div class="banner-erro">{{ mensagemErro() }}</div>
+        <div class="banner-erro" role="alert" aria-live="assertive">
+          <svg class="banner-icone" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <span class="banner-corpo">{{ mensagemErro() }}</span>
+          <button type="button" class="banner-fechar" aria-label="Fechar erro" (click)="mensagemErro.set(null)">×</button>
+        </div>
       }
 
       @if (mensagemSucesso()) {
-        <div class="banner-sucesso">{{ mensagemSucesso() }}</div>
+        <div class="banner-sucesso" role="status" aria-live="polite">
+          <svg class="banner-icone" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+          <span class="banner-corpo">{{ mensagemSucesso() }}</span>
+          <button type="button" class="banner-fechar" aria-label="Fechar aviso" (click)="mensagemSucesso.set(null)">×</button>
+        </div>
       }
 
       <div class="grade-admin">
@@ -165,14 +177,19 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
           <div class="card">
             <h3>Eventos Cadastrados</h3>
             @if (eventos().length === 0) {
-              <p class="vazio">Nenhum evento ativo.</p>
+              <div class="estado-vazio"><p>Nenhum evento cadastrado ainda. Use o formulário acima para criar o primeiro.</p></div>
             } @else {
               <div class="lista-eventos">
                 @for (ev of eventos(); track ev.id) {
                   <div
                     class="item-evento"
+                    tabindex="0"
+                    role="button"
+                    [attr.aria-pressed]="eventoSelecionado()?.id === ev.id"
                     [class.selecionado]="eventoSelecionado()?.id === ev.id"
-                    (click)="selecionarEvento(ev)">
+                    (click)="selecionarEvento(ev)"
+                    (keydown.enter)="selecionarEvento(ev)"
+                    (keydown.space)="$event.preventDefault(); selecionarEvento(ev)">
                     <div>
                       <strong>{{ ev.titulo }}</strong>
                       <p class="meta">
@@ -410,21 +427,32 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                   <!-- FEEDBACK DO CHECK-IN E FALLBACK MANUAL -->
                   <div class="box-fallback">
                     @if (ultimoResultadoCheckIn(); as resultado) {
-                      <div [class]="resultado.jaEstavaRegistrado ? 'card-aviso' : 'card-confirmado'">
-                        <strong>{{ resultado.mensagem }}</strong>
-                        @if (resultado.nivelConfianca) {
-                          <p>Similaridade: {{ (resultado.nivelConfianca * 100).toFixed(1) }}%</p>
-                        }
+                      <div [class]="resultado.jaEstavaRegistrado ? 'card-aviso' : 'card-confirmado'" role="status" aria-live="polite">
+                        <svg class="banner-icone" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          @if (resultado.jaEstavaRegistrado) {
+                            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                          } @else {
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+                          }
+                        </svg>
+                        <div class="banner-corpo">
+                          <strong>{{ resultado.mensagem }}</strong>
+                          @if (resultado.nivelConfianca) {
+                            <p class="meta">Similaridade: {{ (resultado.nivelConfianca * 100).toFixed(1) }}%</p>
+                          }
+                        </div>
                       </div>
                     }
 
                     <div class="fallback-form">
                       <h4>Check-in Manual (Fallback)</h4>
-                      <p class="meta">Use caso a câmera falhe ou o aluno não tenha biometria.</p>
+                      <p class="meta">Use caso a câmera falhe ou o participante não possua biometria.</p>
                       <div class="linha-fallback">
                         <input
                           type="text"
                           [(ngModel)]="documentoFallback"
+                          (keydown.enter)="executarFallbackManual()"
+                          aria-label="CPF ou Matrícula do participante"
                           placeholder="CPF ou Matrícula" />
                         <button
                           type="button"
@@ -450,39 +478,43 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
               </div>
 
               @if (inscritos().length === 0) {
-                <p class="vazio">Nenhum participante inscrito neste evento ainda.</p>
+                <div class="estado-vazio"><p>Nenhum participante inscrito neste evento ainda.</p></div>
               } @else {
-                <table class="tabela-presenca">
-                  <thead>
-                    <tr>
-                      <th>Participante</th>
-                      <th>Documento</th>
-                      <th>Status</th>
-                      <th>Método</th>
-                      <th>Horário</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (item of inscritos(); track item.inscricaoId) {
-                      <tr [class.linha-presente]="item.presente">
-                        <td><strong>{{ item.nomeCompleto }}</strong></td>
-                        <td>{{ item.documento }}</td>
-                        <td>
-                          <span [class]="item.presente ? 'tag-presente' : 'tag-ausente'">
-                            {{ item.presente ? 'Presente' : 'Aguardando' }}
-                          </span>
-                        </td>
-                        <td>{{ item.metodoCheckIn ?? '-' }}</td>
-                        <td>{{ item.dataHoraCheckIn ? (item.dataHoraCheckIn | date: 'HH:mm:ss') : '-' }}</td>
+                <div class="tabela-wrapper">
+                  <table class="tabela-presenca">
+                    <thead>
+                      <tr>
+                        <th>Participante</th>
+                        <th>Documento</th>
+                        <th>Status</th>
+                        <th>Método</th>
+                        <th>Horário</th>
                       </tr>
-                    }
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      @for (item of inscritos(); track item.inscricaoId) {
+                        <tr [class.linha-presente]="item.presente">
+                          <td><strong>{{ item.nomeCompleto }}</strong></td>
+                          <td>{{ item.documento }}</td>
+                          <td>
+                            <span [class]="item.presente ? 'tag-presente' : 'tag-ausente'">
+                              {{ item.presente ? 'Presente' : 'Aguardando' }}
+                            </span>
+                          </td>
+                          <td>{{ item.metodoCheckIn ?? '-' }}</td>
+                          <td>{{ item.dataHoraCheckIn ? (item.dataHoraCheckIn | date: 'HH:mm:ss') : '-' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
               }
             </div>
           } @else {
-            <div class="card vazio-selecao">
-              <p>Selecione um evento à esquerda para abrir o terminal de portaria e acompanhar as presenças.</p>
+            <div class="card">
+              <div class="estado-vazio">
+                <p>Selecione um evento à esquerda para abrir o terminal de portaria e acompanhar as presenças em tempo real.</p>
+              </div>
             </div>
           }
         </section>
@@ -498,12 +530,12 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
     .coluna-eventos, .coluna-operacao { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
     .card { overflow: hidden; }
     .card h3 { margin-top: 0; font-size: 1.1rem; color: var(--cor-texto-principal); }
-    .formulario { display: flex; flex-direction: column; gap: 0.75rem; }
-    label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.82rem; font-weight: 600; color: var(--cor-texto-secundario); min-width: 0; }
+    .formulario { display: flex; flex-direction: column; gap: 0.85rem; }
+    label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.84rem; font-weight: 600; color: var(--cor-texto-secundario); min-width: 0; }
     .label-topo { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-    .contador { font-size: 0.74rem; font-weight: 500; color: var(--cor-texto-suave); }
-    .contador.excedido, .aviso-limite { color: var(--cor-erro); font-weight: 600; font-size: 0.74rem; }
-    input, textarea { width: 100%; min-width: 0; padding: 0.58rem 0.7rem; border: 1px solid var(--cor-borda-forte); border-radius: var(--raio-sm); font-size: 0.9rem; font-family: inherit; background: var(--cor-superficie); color: var(--cor-texto-principal); }
+    .contador { font-size: 0.76rem; font-weight: 500; color: var(--cor-texto-suave); }
+    .contador.excedido, .aviso-limite { color: var(--cor-erro); font-weight: 600; font-size: 0.76rem; }
+    input, textarea { width: 100%; min-width: 0; min-height: 42px; padding: 0.6rem 0.75rem; border: 1px solid var(--cor-borda-forte); border-radius: var(--raio-sm); font-size: 0.92rem; font-family: inherit; background: var(--cor-superficie); color: var(--cor-texto-principal); }
     textarea { resize: vertical; }
     .campo-invalido { border-color: var(--cor-erro); background: var(--cor-erro-fundo); }
     .linha-dupla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
