@@ -9,6 +9,7 @@ export interface CriarEventoAulaRequest {
   titulo: string;
   descricao: string;
   local: string;
+  apresentador: string;
   dataHoraInicio: string;
   dataHoraFim: string;
   toleranciaMinutosAntes: number;
@@ -16,16 +17,21 @@ export interface CriarEventoAulaRequest {
   capacidadeMaxima: number;
 }
 
+export type AtualizarEventoAulaRequest = CriarEventoAulaRequest;
+
 export interface EventoAulaResponse {
   id: string;
   titulo: string;
   descricao: string;
   local: string;
+  apresentador: string;
   dataHoraInicio: string;
   dataHoraFim: string;
   capacidadeMaxima: number;
   totalInscritos: number;
   status: EnumStatusEvento;
+  toleranciaMinutosAntes: number;
+  toleranciaMinutosDepois: number;
 }
 
 export interface InscritoPresencaDto {

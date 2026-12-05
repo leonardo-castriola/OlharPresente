@@ -99,25 +99,31 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
             <div class="lista-eventos">
               @for (evento of eventos(); track evento.id) {
                 <article class="item-evento">
-                  <div>
+                  <div class="conteudo-evento">
                     <h4>{{ evento.titulo }}</h4>
                     <p class="meta">
                       {{ evento.local }} •
                       {{ evento.dataHoraInicio | date: 'dd/MM/yyyy HH:mm' }}
+                      @if (evento.apresentador) {
+                        • Palestrante: <strong>{{ evento.apresentador }}</strong>
+                      }
                     </p>
                     <p class="desc-evento">{{ evento.descricao }}</p>
+                  </div>
+
+                  <div class="rodape-evento">
                     <span class="badge-vagas">
                       {{ evento.totalInscritos }} / {{ evento.capacidadeMaxima }} inscritos
                     </span>
-                  </div>
 
-                  <button
-                    type="button"
-                    class="btn-primario"
-                    [disabled]="evento.totalInscritos >= evento.capacidadeMaxima"
-                    (click)="inscreverNoEvento(evento.id)">
-                    {{ evento.totalInscritos >= evento.capacidadeMaxima ? 'Lotado' : 'Inscrever-se' }}
-                  </button>
+                    <button
+                      type="button"
+                      class="btn-primario btn-inscrever"
+                      [disabled]="evento.totalInscritos >= evento.capacidadeMaxima"
+                      (click)="inscreverNoEvento(evento.id)">
+                      {{ evento.totalInscritos >= evento.capacidadeMaxima ? 'Lotado' : 'Inscrever-se' }}
+                    </button>
+                  </div>
                 </article>
               }
             </div>
@@ -158,10 +164,12 @@ import { EventoAulaResponse } from '../../core/models/evento.model';
     .btn-link { background: none; border: none; color: #2563eb; font-weight: 600; cursor: pointer; }
     .card-topo { display: flex; justify-content: space-between; align-items: center; }
     .lista-eventos { display: flex; flex-direction: column; gap: 1rem; margin-top: 1rem; }
-    .item-evento { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem; border: 1px solid #e2e8f0; border-radius: 8px; }
+    .item-evento { display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; border: 1px solid #e2e8f0; border-radius: 8px; }
     .item-evento h4 { margin: 0 0 0.25rem; }
     .meta { margin: 0; font-size: 0.825rem; color: #64748b; }
-    .desc-evento { margin: 0.4rem 0; font-size: 0.875rem; }
+    .desc-evento { margin: 0.5rem 0 0; font-size: 0.875rem; line-height: 1.5; text-align: justify; }
+    .rodape-evento { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.25rem; }
+    .btn-inscrever { white-space: nowrap; flex-shrink: 0; }
     .badge-vagas { display: inline-block; background: #eff6ff; color: #1d4ed8; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.5rem; border-radius: 4px; }
     .banner-sucesso { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1.25rem; font-weight: 500; }
     .banner-erro { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1.25rem; font-weight: 500; }

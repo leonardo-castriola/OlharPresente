@@ -39,25 +39,84 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
         <div class="banner-erro">{{ mensagemErro() }}</div>
       }
 
+      @if (mensagemSucesso()) {
+        <div class="banner-sucesso">{{ mensagemSucesso() }}</div>
+      }
+
       <div class="grade-admin">
-        <!-- COLUNA ESQUERDA: CRIAR EVENTO E LISTAR -->
+        <!-- COLUNA ESQUERDA: CRIAR/EDITAR EVENTO E LISTAR -->
         <section class="coluna-eventos">
           <div class="card">
-            <h3>Novo Evento ou Aula</h3>
-            <form [formGroup]="formEvento" (ngSubmit)="criarEvento()" class="formulario">
+            <h3>{{ eventoEmEdicaoId() ? 'Editar Evento ou Aula' : 'Novo Evento ou Aula' }}</h3>
+            <form [formGroup]="formEvento" (ngSubmit)="salvarEvento()" class="formulario">
               <label>
-                Título
-                <input type="text" formControlName="titulo" placeholder="Ex: Workshop .NET 10" />
+                <span class="label-topo">
+                  <span>Título</span>
+                  <span class="contador" [class.excedido]="formEvento.controls.titulo.value.length > 150">
+                    {{ formEvento.controls.titulo.value.length }} / 150
+                  </span>
+                </span>
+                <input
+                  type="text"
+                  formControlName="titulo"
+                  [class.campo-invalido]="formEvento.controls.titulo.hasError('maxlength')"
+                  placeholder="Ex: Workshop .NET 11" />
+                @if (formEvento.controls.titulo.hasError('maxlength')) {
+                  <span class="aviso-limite">Limite máximo de 150 caracteres excedido.</span>
+                }
               </label>
 
               <label>
-                Local
-                <input type="text" formControlName="local" placeholder="Ex: Sala 04 / Auditório" />
+                <span class="label-topo">
+                  <span>Apresentador / Palestrante</span>
+                  <span class="contador" [class.excedido]="formEvento.controls.apresentador.value.length > 150">
+                    {{ formEvento.controls.apresentador.value.length }} / 150
+                  </span>
+                </span>
+                <input
+                  type="text"
+                  formControlName="apresentador"
+                  [class.campo-invalido]="formEvento.controls.apresentador.hasError('maxlength')"
+                  placeholder="Ex: Prof. João Silva" />
+                @if (formEvento.controls.apresentador.hasError('maxlength')) {
+                  <span class="aviso-limite">Limite máximo de 150 caracteres excedido.</span>
+                }
               </label>
 
               <label>
-                Descrição
-                <input type="text" formControlName="descricao" placeholder="Resumo da aula" />
+                <span class="label-topo">
+                  <span>Local</span>
+                  <span class="contador" [class.excedido]="formEvento.controls.local.value.length > 150">
+                    {{ formEvento.controls.local.value.length }} / 150
+                  </span>
+                </span>
+                <input
+                  type="text"
+                  formControlName="local"
+                  [class.campo-invalido]="formEvento.controls.local.hasError('maxlength')"
+                  placeholder="Ex: Sala 04 / Auditório" />
+                @if (formEvento.controls.local.hasError('maxlength')) {
+                  <span class="aviso-limite">Limite máximo de 150 caracteres excedido.</span>
+                }
+              </label>
+
+              <label>
+                <span class="label-topo">
+                  <span>Descrição (máx. 1000 caracteres)</span>
+                  <span class="contador" [class.excedido]="formEvento.controls.descricao.value.length > 1000">
+                    {{ formEvento.controls.descricao.value.length }} / 1000
+                  </span>
+                </span>
+                <textarea
+                  rows="3"
+                  formControlName="descricao"
+                  [class.campo-invalido]="formEvento.controls.descricao.hasError('maxlength')"
+                  placeholder="Resumo da aula ou evento"></textarea>
+                @if (formEvento.controls.descricao.hasError('maxlength')) {
+                  <span class="aviso-limite">
+                    Limite máximo de 1000 caracteres excedido (remova {{ formEvento.controls.descricao.value.length - 1000 }} caracteres).
+                  </span>
+                }
               </label>
 
               <div class="linha-dupla">
@@ -86,9 +145,20 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                 </label>
               </div>
 
-              <button type="submit" class="btn-primario" [disabled]="formEvento.invalid || salvandoEvento()">
-                {{ salvandoEvento() ? 'Criando...' : 'Cadastrar Evento' }}
-              </button>
+              <div class="acoes-formulario">
+                <button type="submit" class="btn-primario" [disabled]="formEvento.invalid || salvandoEvento()">
+                  @if (eventoEmEdicaoId()) {
+                    {{ salvandoEvento() ? 'Salvando...' : 'Salvar Alterações' }}
+                  } @else {
+                    {{ salvandoEvento() ? 'Criando...' : 'Cadastrar Evento' }}
+                  }
+                </button>
+                @if (eventoEmEdicaoId()) {
+                  <button type="button" class="btn-cancelar" (click)="cancelarEdicao()">
+                    Cancelar
+                  </button>
+                }
+              </div>
             </form>
           </div>
 
@@ -105,7 +175,12 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                     (click)="selecionarEvento(ev)">
                     <div>
                       <strong>{{ ev.titulo }}</strong>
-                      <p class="meta">{{ ev.dataHoraInicio | date: 'dd/MM HH:mm' }} • {{ ev.local }}</p>
+                      <p class="meta">
+                        {{ ev.dataHoraInicio | date: 'dd/MM HH:mm' }} • {{ ev.local }}
+                        @if (ev.apresentador) {
+                          • {{ ev.apresentador }}
+                        }
+                      </p>
                       <span class="status-badge" [attr.data-status]="ev.status">
                         {{ obterNomeStatus(ev.status) }}
                       </span>
@@ -137,9 +212,28 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
               <div class="topo-operacao">
                 <div>
                   <h3>Portaria & Totem: {{ evento.titulo }}</h3>
+                  @if (evento.apresentador) {
+                    <p class="meta">Apresentador / Palestrante: <strong>{{ evento.apresentador }}</strong></p>
+                  }
                   <span class="signalr-status" [class.online]="signalRService.conectado()">
                     {{ signalRService.conectado() ? '● Tempo Real Conectado' : '○ Desconectado' }}
                   </span>
+                </div>
+                <div class="acoes-evento">
+                  <button
+                    type="button"
+                    class="btn-editar"
+                    [disabled]="excluindoEvento()"
+                    (click)="iniciarEdicaoEvento(evento)">
+                    Alterar Dados
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-excluir"
+                    [disabled]="excluindoEvento()"
+                    (click)="excluirEvento(evento)">
+                    {{ excluindoEvento() ? 'Excluindo...' : 'Excluir Evento' }}
+                  </button>
                 </div>
               </div>
 
@@ -270,7 +364,13 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
     .card h3 { margin-top: 0; font-size: 1.1rem; color: #0f172a; }
     .formulario { display: flex; flex-direction: column; gap: 0.75rem; }
     label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 600; color: #475569; min-width: 0; }
-    input { width: 100%; min-width: 0; padding: 0.55rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.875rem; }
+    .label-topo { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+    .contador { font-size: 0.72rem; font-weight: 500; color: #64748b; }
+    .contador.excedido { color: #dc2626; font-weight: 700; }
+    .aviso-limite { font-size: 0.74rem; font-weight: 500; color: #dc2626; }
+    input, textarea { width: 100%; min-width: 0; padding: 0.55rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.875rem; font-family: inherit; }
+    textarea { resize: vertical; }
+    .campo-invalido { border-color: #dc2626; background: #fef2f2; }
     .linha-dupla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
     .linha-tripla { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
     .btn-primario { background: #2563eb; color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
@@ -286,7 +386,17 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
     .status-badge[data-status="2"] { background: #dcfce7; color: #166534; }
     .btn-iniciar { background: #16a34a; color: #fff; border: none; padding: 0.4rem 0.65rem; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
     .btn-encerrar { background: #dc2626; color: #fff; border: none; padding: 0.4rem 0.65rem; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
-    .topo-operacao { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .topo-operacao { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .acoes-formulario { display: flex; gap: 0.5rem; }
+    .acoes-formulario .btn-primario { flex: 1; }
+    .btn-cancelar { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 0.65rem 0.9rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    .acoes-evento { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .btn-editar { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 0.45rem 0.8rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-editar:hover:not(:disabled) { background: #dbeafe; }
+    .btn-excluir { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 0.45rem 0.8rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-excluir:hover:not(:disabled) { background: #fee2e2; }
+    .btn-editar:disabled, .btn-excluir:disabled { opacity: 0.6; cursor: not-allowed; }
+    .banner-sucesso { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 0.85rem; border-radius: 8px; margin-bottom: 1rem; font-weight: 500; }
     .signalr-status { font-size: 0.78rem; font-weight: 600; color: #94a3b8; }
     .signalr-status.online { color: #16a34a; }
     .grade-totem { display: grid; grid-template-columns: 1.1fr 1fr; gap: 1.25rem; }
@@ -325,19 +435,23 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   protected readonly EnumStatusEvento = EnumStatusEvento;
   readonly eventos = signal<EventoAulaResponse[]>([]);
   readonly eventoSelecionado = signal<EventoAulaResponse | null>(null);
+  readonly eventoEmEdicaoId = signal<string | null>(null);
   readonly inscritos = signal<InscritoPresencaDto[]>([]);
   readonly salvandoEvento = signal(false);
+  readonly excluindoEvento = signal(false);
   readonly cameraTotemAtiva = signal(false);
   readonly validandoRosto = signal(false);
   readonly ultimoResultadoCheckIn = signal<CheckInResponse | null>(null);
   readonly mensagemErro = signal<string | null>(null);
+  readonly mensagemSucesso = signal<string | null>(null);
 
   documentoFallback = '';
 
   readonly formEvento = this.fb.nonNullable.group({
-    titulo: ['', Validators.required],
-    local: ['', Validators.required],
-    descricao: [''],
+    titulo: ['', [Validators.required, Validators.maxLength(150)]],
+    apresentador: ['', Validators.maxLength(150)],
+    local: ['', [Validators.required, Validators.maxLength(150)]],
+    descricao: ['', Validators.maxLength(1000)],
     dataHoraInicio: ['', Validators.required],
     dataHoraFim: ['', Validators.required],
     toleranciaMinutosAntes: [15, [Validators.required, Validators.min(0)]],
@@ -388,10 +502,11 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     });
   }
 
-  criarEvento(): void {
+  salvarEvento(): void {
     if (this.formEvento.invalid) return;
     this.salvandoEvento.set(true);
     this.mensagemErro.set(null);
+    this.mensagemSucesso.set(null);
 
     const bruto = this.formEvento.getRawValue();
     const payload = {
@@ -400,14 +515,32 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
       dataHoraFim: new Date(bruto.dataHoraFim).toISOString()
     };
 
+    const eventoIdEdicao = this.eventoEmEdicaoId();
+
+    if (eventoIdEdicao) {
+      this.eventosService.atualizar(eventoIdEdicao, payload).subscribe({
+        next: (atualizado) => {
+          this.salvandoEvento.set(false);
+          this.cancelarEdicao();
+          this.mensagemSucesso.set('Dados do evento atualizados com sucesso.');
+          this.carregarEventos();
+          if (this.eventoSelecionado()?.id === atualizado.id) {
+            this.eventoSelecionado.set(atualizado);
+          }
+        },
+        error: (err) => {
+          this.salvandoEvento.set(false);
+          this.mensagemErro.set(err.error?.erro ?? 'Erro ao atualizar evento.');
+        }
+      });
+      return;
+    }
+
     this.eventosService.criar(payload).subscribe({
       next: (novo) => {
         this.salvandoEvento.set(false);
-        this.formEvento.reset({
-          toleranciaMinutosAntes: 15,
-          toleranciaMinutosDepois: 30,
-          capacidadeMaxima: 40
-        });
+        this.resetarFormularioEvento();
+        this.mensagemSucesso.set('Evento cadastrado com sucesso.');
         this.carregarEventos();
         this.selecionarEvento(novo);
       },
@@ -416,6 +549,84 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
         this.mensagemErro.set(err.error?.erro ?? 'Erro ao criar evento.');
       }
     });
+  }
+
+  iniciarEdicaoEvento(evento: EventoAulaResponse): void {
+    this.mensagemErro.set(null);
+    this.mensagemSucesso.set(null);
+    this.eventoEmEdicaoId.set(evento.id);
+    this.formEvento.patchValue({
+      titulo: evento.titulo,
+      apresentador: evento.apresentador ?? '',
+      local: evento.local,
+      descricao: evento.descricao,
+      dataHoraInicio: this.formatarParaDatetimeLocal(evento.dataHoraInicio),
+      dataHoraFim: this.formatarParaDatetimeLocal(evento.dataHoraFim),
+      toleranciaMinutosAntes: evento.toleranciaMinutosAntes ?? 15,
+      toleranciaMinutosDepois: evento.toleranciaMinutosDepois ?? 30,
+      capacidadeMaxima: evento.capacidadeMaxima
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  cancelarEdicao(): void {
+    this.eventoEmEdicaoId.set(null);
+    this.resetarFormularioEvento();
+  }
+
+  async excluirEvento(evento: EventoAulaResponse): Promise<void> {
+    const confirmou = window.confirm(
+      `Tem certeza que deseja excluir o evento "${evento.titulo}"? Todas as inscrições e presenças vinculadas também serão removidas.`
+    );
+    if (!confirmou) return;
+
+    this.excluindoEvento.set(true);
+    this.mensagemErro.set(null);
+    this.mensagemSucesso.set(null);
+
+    this.desligarCameraTotem();
+    await this.signalRService.sairEDesconectar(evento.id);
+
+    this.eventosService.excluir(evento.id).subscribe({
+      next: () => {
+        this.excluindoEvento.set(false);
+        if (this.eventoEmEdicaoId() === evento.id) {
+          this.cancelarEdicao();
+        }
+        if (this.eventoSelecionado()?.id === evento.id) {
+          this.eventoSelecionado.set(null);
+          this.inscritos.set([]);
+          this.ultimoResultadoCheckIn.set(null);
+        }
+        this.mensagemSucesso.set(`Evento "${evento.titulo}" excluído com sucesso.`);
+        this.carregarEventos();
+      },
+      error: (err) => {
+        this.excluindoEvento.set(false);
+        this.mensagemErro.set(err.error?.erro ?? 'Erro ao excluir evento.');
+      }
+    });
+  }
+
+  private resetarFormularioEvento(): void {
+    this.formEvento.reset({
+      titulo: '',
+      apresentador: '',
+      local: '',
+      descricao: '',
+      dataHoraInicio: '',
+      dataHoraFim: '',
+      toleranciaMinutosAntes: 15,
+      toleranciaMinutosDepois: 30,
+      capacidadeMaxima: 40
+    });
+  }
+
+  private formatarParaDatetimeLocal(isoDate: string): string {
+    const data = new Date(isoDate);
+    if (Number.isNaN(data.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${data.getFullYear()}-${pad(data.getMonth() + 1)}-${pad(data.getDate())}T${pad(data.getHours())}:${pad(data.getMinutes())}`;
   }
 
   async selecionarEvento(evento: EventoAulaResponse): Promise<void> {

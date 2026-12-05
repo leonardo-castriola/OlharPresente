@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import {
+  AtualizarEventoAulaRequest,
   CriarEventoAulaRequest,
   EventoAulaResponse,
   InscritoPresencaDto
@@ -18,6 +19,14 @@ export class EventosService {
 
   criar(request: CriarEventoAulaRequest) {
     return this.http.post<EventoAulaResponse>(this.baseUrl, request);
+  }
+
+  atualizar(eventoId: string, request: AtualizarEventoAulaRequest) {
+    return this.http.put<EventoAulaResponse>(`${this.baseUrl}/${eventoId}`, request);
+  }
+
+  excluir(eventoId: string) {
+    return this.http.delete<void>(`${this.baseUrl}/${eventoId}`);
   }
 
   iniciar(eventoId: string) {
