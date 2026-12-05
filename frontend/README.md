@@ -9,7 +9,7 @@ Aplicação web do sistema **OlharPresente**, construída com **Angular 22**, **
 ```text
 frontend/
 ├── Dockerfile                                   # Build multi-stage (node:22-alpine -> nginx:alpine)
-├── nginx.conf                                   # Fallback SPA (try_files) e headers de segurança HTTP
+├── nginx.conf                                   # Fallback SPA, headers de segurança HTTP e proxy /api e /hubs (WebSockets)
 ├── .dockerignore
 ├── angular.json
 ├── package.json
@@ -21,7 +21,8 @@ frontend/
     ├── main.ts
     ├── styles.scss
     ├── environments/
-    │   └── environment.ts                       # URLs da API REST e do Hub SignalR (porta 5295)
+    │   ├── environment.ts                       # Desenvolvimento local (`npm start` -> http://localhost:5295)
+    │   └── environment.prod.ts                  # Produção/Docker (caminhos relativos `/api` e `/hubs/presenca`)
     └── app/
         ├── app.config.ts                        # Providers globais (Router, HttpClient + jwtInterceptor)
         ├── app.routes.ts                        # Rotas (/login, /participante, /admin, /totem/:eventoId) com guards
@@ -90,17 +91,26 @@ Rotas desconhecidas ou raiz (`/` e `**`) redirecionam automaticamente para `/log
 
 ## Configuração de Ambiente
 
-As URLs de integração com o backend ficam em [`src/environments/environment.ts`](src/environments/environment.ts):
+O projeto separa desenvolvimento local e produção/Docker via `fileReplacements` em [`angular.json`](angular.json):
 
-```ts
-export const environment = {
-  production: false,
-  apiUrl: 'http://localhost:5295/api',
-  hubUrl: 'http://localhost:5295/hubs/presenca'
-};
-```
+- **Desenvolvimento local (`npm start`) — [`src/environments/environment.ts`](src/environments/environment.ts)**:
+  ```ts
+  export const environment = {
+    production: false,
+    apiUrl: 'http://localhost:5295/api',
+    hubUrl: 'http://localhost:5295/hubs/presenca'
+  };
+  ```
+- **Produção / Docker (`npm run build -- --configuration production`) — [`src/environments/environment.prod.ts`](src/environments/environment.prod.ts)**:
+  ```ts
+  export const environment = {
+    production: true,
+    apiUrl: '/api',
+    hubUrl: '/hubs/presenca'
+  };
+  ```
 
-> Alinhado por padrão à porta `5295` da `OlharPresente.Api` (Docker Compose e `launchSettings.json`).
+> No container Nginx ([`nginx.conf`](nginx.conf)), as rotas `/api/` e `/hubs/` (com suporte a WebSockets/SignalR) são encaminhadas internamente para `http://api:8080`, preservando `X-Forwarded-Proto` e eliminando qualquer referência fixa a `localhost:5295` no bundle de produção.
 
 ---
 
