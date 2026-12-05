@@ -149,6 +149,33 @@ public class EventoAula
         Status = EnumStatusEvento.Encerrado;
     }
 
+    public bool PodeSerReaberto(DateTime agoraUtc)
+    {
+        if (Status != EnumStatusEvento.Encerrado)
+            return false;
+
+        var limiteEncerramentoValidacao = DataHoraFim.AddMinutes(ToleranciaMinutosDepois);
+        return agoraUtc <= limiteEncerramentoValidacao;
+    }
+
+    public void ReabrirEvento(DateTime agoraUtc)
+    {
+        if (Status != EnumStatusEvento.Encerrado)
+            throw new RegraNegocioException("Apenas eventos encerrados podem ser reabertos.");
+
+        var limiteEncerramentoValidacao = DataHoraFim.AddMinutes(ToleranciaMinutosDepois);
+        if (agoraUtc > limiteEncerramentoValidacao)
+            throw new RegraNegocioException("Não é possível reabrir o evento pois o prazo limite para validação de presença já expirou.");
+
+        Status = EnumStatusEvento.EmAndamento;
+    }
+
+    public void ValidarExclusao()
+    {
+        if (Status != EnumStatusEvento.Encerrado)
+            throw new RegraNegocioException("Os dados do evento só podem ser excluídos após o encerramento do evento.");
+    }
+
     public void ValidarJanelaCheckIn(DateTime agoraUtc)
     {
         if (Status != EnumStatusEvento.EmAndamento)

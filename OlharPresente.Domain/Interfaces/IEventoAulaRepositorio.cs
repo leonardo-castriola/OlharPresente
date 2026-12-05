@@ -7,6 +7,7 @@ public interface IEventoAulaRepositorio
     Task<EventoAula?> ObterPorIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EventoAula?> ObterComInscricoesAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<EventoAula>> ListarAbertosAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<EventoAula>> ListarTodosAsync(CancellationToken cancellationToken = default);
     Task AdicionarAsync(EventoAula evento, CancellationToken cancellationToken = default);
     void Remover(EventoAula evento);
 }

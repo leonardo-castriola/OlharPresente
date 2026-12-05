@@ -1,7 +1,10 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Globalization;
+using System.Text;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using OlharPresente.Api.Extensions;
 using OlharPresente.Application.DTOs;
+using OlharPresente.Application.Interfaces;
 using OlharPresente.Application.UseCases.Eventos;
 using OlharPresente.Domain.Exceptions;
 using OlharPresente.Domain.Interfaces;
@@ -19,6 +22,31 @@ public class EventosController : ControllerBase
         CancellationToken cancellationToken)
     {
         var eventos = await eventoRepositorio.ListarAbertosAsync(cancellationToken);
+
+        var resposta = eventos.Select(e => new EventoAulaResponse(
+            e.Id,
+            e.Titulo,
+            e.Descricao,
+            e.Local,
+            e.DataHoraInicio,
+            e.DataHoraFim,
+            e.CapacidadeMaxima,
+            e.Inscricoes.Count,
+            e.Status,
+            e.ToleranciaMinutosAntes,
+            e.ToleranciaMinutosDepois,
+            e.Apresentador)).ToList();
+
+        return Ok(resposta);
+    }
+
+    [HttpGet("gerenciar")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<ActionResult<IReadOnlyList<EventoAulaResponse>>> ListarTodos(
+        [FromServices] IEventoAulaRepositorio eventoRepositorio,
+        CancellationToken cancellationToken)
+    {
+        var eventos = await eventoRepositorio.ListarTodosAsync(cancellationToken);
 
         var resposta = eventos.Select(e => new EventoAulaResponse(
             e.Id,
@@ -100,6 +128,7 @@ public class EventosController : ControllerBase
         var evento = await eventoRepositorio.ObterPorIdAsync(eventoId, cancellationToken)
             ?? throw new RegraNegocioException("Evento não encontrado.");
 
+        evento.ValidarExclusao();
         eventoRepositorio.Remover(evento);
         await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
         return NoContent();
@@ -137,6 +166,22 @@ public class EventosController : ControllerBase
         return NoContent();
     }
 
+    [HttpPatch("{eventoId:guid}/reabrir")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> Reabrir(
+        Guid eventoId,
+        [FromServices] IEventoAulaRepositorio eventoRepositorio,
+        [FromServices] IUnitOfWork unitOfWork,
+        CancellationToken cancellationToken)
+    {
+        var evento = await eventoRepositorio.ObterPorIdAsync(eventoId, cancellationToken)
+            ?? throw new RegraNegocioException("Evento não encontrado.");
+
+        evento.ReabrirEvento(DateTime.UtcNow);
+        await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+        return NoContent();
+    }
+
     [HttpPost("{eventoId:guid}/inscrever")]
     public async Task<IActionResult> Inscrever(
         Guid eventoId,
@@ -169,5 +214,53 @@ public class EventosController : ControllerBase
             i.RegistroPresenca?.NivelConfianca)).ToList();
 
         return Ok(lista);
+    }
+
+    [HttpGet("{eventoId:guid}/relatorio-pdf")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> BaixarRelatorioPdf(
+        Guid eventoId,
+        [FromServices] IEventoAulaRepositorio eventoRepositorio,
+        [FromServices] IGeradorRelatorioEventoPdf geradorRelatorioPdf,
+        CancellationToken cancellationToken)
+    {
+        var evento = await eventoRepositorio.ObterComInscricoesAsync(eventoId, cancellationToken)
+            ?? throw new RegraNegocioException("Evento não encontrado.");
+
+        var pdfBytes = geradorRelatorioPdf.GerarRelatorioEvento(evento);
+        var slug = GerarSlugArquivo(evento.Titulo);
+        var nomeArquivo = $"relatorio-{slug}.pdf";
+
+        return File(pdfBytes, "application/pdf", nomeArquivo);
+    }
+
+    private static string GerarSlugArquivo(string titulo)
+    {
+        var normalizado = titulo.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder();
+        var anteriorHifen = false;
+
+        foreach (var c in normalizado)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
+                continue;
+
+            if (char.IsLetterOrDigit(c))
+            {
+                sb.Append(char.ToLowerInvariant(c));
+                anteriorHifen = false;
+            }
+            else if (!anteriorHifen && sb.Length > 0)
+            {
+                sb.Append('-');
+                anteriorHifen = true;
+            }
+        }
+
+        var resultado = sb.ToString().Trim('-');
+        if (resultado.Length > 50)
+            resultado = resultado[..50].Trim('-');
+
+        return string.IsNullOrWhiteSpace(resultado) ? "evento" : resultado;
     }
 }
