@@ -29,6 +29,9 @@ services:
     restart: unless-stopped
     environment:
       APP_ENV: ${APP_ENV:-production}
+      MAX_IMAGE_BYTES: ${VISION_MAX_IMAGE_BYTES:-5242880}
+      MAX_CONCURRENT_INFERENCES: ${VISION_MAX_CONCURRENT_INFERENCES:-2}
+      INFERENCE_TIMEOUT_SECONDS: ${VISION_INFERENCE_TIMEOUT_SECONDS:-10}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 15s

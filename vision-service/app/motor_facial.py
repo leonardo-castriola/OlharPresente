@@ -2,10 +2,30 @@ import cv2
 import numpy as np
 from insightface.app import FaceAnalysis
 from app.schemas import ExtracaoVetorResponse
+from app.validacao_imagem import (
+    ErroValidacaoImagem,
+    LimitesImagem,
+    detectar_formato_por_assinatura,
+    extrair_dimensoes_cabecalho,
+    validar_dimensoes,
+)
+
+
+def redimensionar_se_necessario(imagem: np.ndarray, max_lado: int) -> np.ndarray:
+    altura, largura = imagem.shape[:2]
+    maior_lado = max(largura, altura)
+    if maior_lado <= max_lado:
+        return imagem
+
+    escala = max_lado / float(maior_lado)
+    nova_largura = max(1, int(round(largura * escala)))
+    nova_altura = max(1, int(round(altura * escala)))
+    return cv2.resize(imagem, (nova_largura, nova_altura), interpolation=cv2.INTER_AREA)
 
 
 class MotorFacial:
-    def __init__(self) -> None:
+    def __init__(self, limites: LimitesImagem | None = None) -> None:
+        self._limites = limites or LimitesImagem.carregar_do_ambiente()
         # buffalo_s utiliza vetores de 512 dimensões com baixo consumo de memória
         self._app = FaceAnalysis(
             name="buffalo_s",
@@ -15,6 +35,17 @@ class MotorFacial:
         self._app.prepare(ctx_id=0, det_size=(640, 640))
 
     def processar_imagem(self, bytes_imagem: bytes) -> ExtracaoVetorResponse:
+        formato = detectar_formato_por_assinatura(bytes_imagem)
+        if formato is None:
+            raise ErroValidacaoImagem(
+                400,
+                "O conteúdo enviado não corresponde a uma imagem válida (JPEG, PNG ou WebP).",
+            )
+
+        dimensoes_cabecalho = extrair_dimensoes_cabecalho(bytes_imagem, formato)
+        if dimensoes_cabecalho is not None:
+            validar_dimensoes(dimensoes_cabecalho[0], dimensoes_cabecalho[1], self._limites)
+
         array_np = np.frombuffer(bytes_imagem, np.uint8)
         imagem = cv2.imdecode(array_np, cv2.IMREAD_COLOR)
 
@@ -24,6 +55,11 @@ class MotorFacial:
                 quantidade_rostos=0,
                 mensagem="Arquivo de imagem inválido ou corrompido."
             )
+
+        altura, largura = imagem.shape[:2]
+        validar_dimensoes(largura, altura, self._limites)
+
+        imagem = redimensionar_se_necessario(imagem, self._limites.max_inference_dim)
 
         rostos = self._app.get(imagem)
         quantidade = len(rostos)
