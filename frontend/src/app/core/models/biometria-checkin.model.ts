@@ -3,6 +3,16 @@ export interface CadastroBiometriaResponse {
   confiancaDeteccao: number;
   atualizadoEm: string;
   mensagem: string;
+  versaoTermoConsentimento?: string;
+  dataExpiracaoRetencao?: string;
+}
+
+export interface TermoConsentimentoBiometriaResponse {
+  versaoTermo: string;
+  finalidadeTratamento: string;
+  diasRetencao: number;
+  avisoDescarteImagem: string;
+  avisoRevogacao: string;
 }
 
 export interface CheckInFallbackManualRequest {
