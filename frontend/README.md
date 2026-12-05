@@ -24,7 +24,7 @@ frontend/
     │   └── environment.ts                       # URLs da API REST e do Hub SignalR (porta 5295)
     └── app/
         ├── app.config.ts                        # Providers globais (Router, HttpClient + jwtInterceptor)
-        ├── app.routes.ts                        # Rotas (/login, /participante, /admin) com guards
+        ├── app.routes.ts                        # Rotas (/login, /participante, /admin, /totem/:eventoId) com guards
         ├── app.ts                               # Componente raiz (<router-outlet />)
         ├── core/
         │   ├── guards/
@@ -43,11 +43,13 @@ frontend/
         │       └── presenca-signalr.service.ts  # Conexão SignalR (/hubs/presenca) em tempo real
         └── features/
             ├── admin/
-            │   └── painel-admin.component.ts    # Gestão de eventos, totem facial, fallback e SignalR
+            │   └── painel-admin.component.ts    # Gestão de eventos, personalização do totem, PDF e SignalR
             ├── autenticacao/
             │   └── autenticacao.component.ts    # Tela de login e cadastro de usuários
-            └── participante/
-                └── portal-participante.component.ts # Portal do participante (webcam LGPD + eventos)
+            ├── participante/
+            │   └── portal-participante.component.ts # Portal do participante (webcam LGPD + eventos)
+            └── totem/
+                └── totem-portaria.component.ts  # Janela independente do Totem (banner, contraste WCAG e auto-close)
 ```
 
 ---
@@ -79,7 +81,8 @@ frontend/
 | --- | --- | --- | --- |
 | `/login` | **`AutenticacaoComponent`** | Pública | Login e cadastro com formulários reativos tipados (`ReactiveFormsModule`), seleção de perfil (`Participante` ou `Administrador`) e redirecionamento automático para `/admin` ou `/participante`. |
 | `/participante` | **`PortalParticipanteComponent`** | `authGuard` | Captura facial via webcam (`getUserMedia` + `<canvas>` JPEG), aceite de consentimento **LGPD**, cadastro/revogação biométrica e inscrição em eventos/aulas abertos (exibindo apresentador/palestrante e descrição justificada). |
-| `/admin` | **`PainelAdminComponent`** | `adminGuard` | Criação, edição (**Alterar Dados**), exportação de **Relatório PDF**, exclusão protegida (**Excluir Evento**, liberada apenas após o encerramento) e **Reabrir Portaria** (quando encerrado mas ainda dentro do prazo limite de validação), com campo **Apresentador / Palestrante**, contadores de limite de caracteres, modo **Totem** com câmera para check-in facial, **fallback manual** por documento/matrícula e lista de presença atualizada em tempo real via **SignalR**. |
+| `/admin` | **`PainelAdminComponent`** | `adminGuard` | Criação, edição (**Alterar Dados**), exportação de **Relatório PDF**, exclusão protegida (**Excluir Evento**, liberada apenas após o encerramento), **Reabrir Portaria** (dentro do prazo limite de validação), botão **Abrir Totem**, personalização de **Imagem Lateral** (`1080 × 1920 px` ou `1080 × 1350 px`, modos *Preencher* / *Ajustar*) e **Cor de Fundo do Totem** sincronizadas ao vivo, campo **Apresentador / Palestrante**, contadores de limite de caracteres, modo **Totem**, **fallback manual** e lista de presença em tempo real via **SignalR**. |
+| `/totem/:eventoId` | **`TotemPortariaComponent`** | `adminGuard` | Janela independente do **Totem** em duas colunas (banner do evento à esquerda sem controles administrativos + câmera facial, fallback manual e lista de presença sem número de documento à direita), cor de fundo com **contraste automático WCAG**, contador regressivo e **fechamento automático** ao expirar o prazo limite de validação. |
 
 Rotas desconhecidas ou raiz (`/` e `**`) redirecionam automaticamente para `/login`.
 
