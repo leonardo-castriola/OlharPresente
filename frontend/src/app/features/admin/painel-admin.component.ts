@@ -227,6 +227,14 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                 <div class="acoes-evento">
                   <button
                     type="button"
+                    class="btn-totem"
+                    [disabled]="evento.status !== EnumStatusEvento.EmAndamento"
+                    [title]="evento.status !== EnumStatusEvento.EmAndamento ? 'Abra a portaria para iniciar o totem independente' : 'Abrir totem de portaria em nova janela'"
+                    (click)="abrirJanelaTotem(evento)">
+                    Abrir Totem
+                  </button>
+                  <button
+                    type="button"
                     class="btn-pdf"
                     [disabled]="gerandoPdf() || excluindoEvento()"
                     (click)="exportarRelatorioPdf(evento)">
@@ -248,6 +256,104 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                     (click)="excluirEvento(evento)">
                     {{ excluindoEvento() ? 'Excluindo...' : 'Excluir Evento' }}
                   </button>
+                </div>
+              </div>
+
+              <!-- GERENCIAMENTO DA IMAGEM DO TOTEM (APENAS NO PAINEL ADMIN) -->
+              <div class="painel-banner-totem">
+                <input
+                  #inputBannerTotem
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  (change)="aoSelecionarImagemTotem($event, evento.id)" />
+
+                @if (imagemTotemAtual(); as imgUrl) {
+                  <img
+                    class="thumb-banner"
+                    [src]="imgUrl"
+                    alt="Prévia da imagem do totem"
+                    (load)="aoCarregarPreviewImagem($event)" />
+                }
+
+                <div class="banner-info">
+                  <strong>Imagem Lateral do Totem</strong>
+                  <span class="meta">
+                    @if (infoImagemTotem()) {
+                      {{ infoImagemTotem() }}
+                    } @else {
+                      Nenhuma imagem • Recomendado: 1080 × 1920 px (9:16 Story) ou 1080 × 1350 px (4:5)
+                    }
+                  </span>
+                </div>
+
+                <div class="banner-acoes">
+                  @if (imagemTotemAtual()) {
+                    <div class="grupo-ajuste" role="group" aria-label="Modo de exibição da imagem">
+                      <button
+                        type="button"
+                        [class.ativo]="modoAjusteImagemAtual() === 'cover'"
+                        title="Preenche toda a altura lateral sem faixas"
+                        (click)="definirModoAjusteImagem(evento.id, 'cover')">
+                        Preencher
+                      </button>
+                      <button
+                        type="button"
+                        [class.ativo]="modoAjusteImagemAtual() === 'contain'"
+                        title="Exibe a imagem inteira sem cortes"
+                        (click)="definirModoAjusteImagem(evento.id, 'contain')">
+                        Ajustar
+                      </button>
+                    </div>
+                  }
+                  <button type="button" class="btn-imagem" (click)="inputBannerTotem.click()">
+                    {{ imagemTotemAtual() ? 'Trocar Imagem' : 'Carregar Imagem' }}
+                  </button>
+                  @if (imagemTotemAtual()) {
+                    <button type="button" class="btn-excluir" (click)="removerImagemTotem(evento.id)">
+                      Remover
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <!-- COR DE FUNDO DO TOTEM (APENAS NO PAINEL ADMIN) -->
+              <div class="painel-cor-totem">
+                <div class="cor-cabecalho">
+                  <strong>Cor de Fundo do Totem</strong>
+                  <span class="meta">Contraste dos textos ajustado automaticamente</span>
+                </div>
+
+                <div class="cor-controles">
+                  <label class="seletor-cor" title="Escolher cor personalizada">
+                    <input
+                      type="color"
+                      [value]="corFundoTotemAtual()"
+                      (input)="aoAlterarCorFundoTotem($event, evento.id)" />
+                    <span class="codigo-cor">{{ corFundoTotemAtual().toUpperCase() }}</span>
+                  </label>
+
+                  <div class="paleta-cores">
+                    @for (cor of coresSugeridas; track cor.hex) {
+                      <button
+                        type="button"
+                        class="swatch-cor"
+                        [style.background-color]="cor.hex"
+                        [class.ativa]="corFundoTotemAtual().toLowerCase() === cor.hex.toLowerCase()"
+                        [title]="cor.nome + ' (' + cor.hex + ')'"
+                        (click)="definirCorFundoTotem(evento.id, cor.hex)">
+                      </button>
+                    }
+                  </div>
+
+                  @if (corFundoTotemAtual().toLowerCase() !== '#ffffff') {
+                    <button
+                      type="button"
+                      class="btn-link"
+                      (click)="definirCorFundoTotem(evento.id, '#ffffff')">
+                      Padrão
+                    </button>
+                  }
                 </div>
               </div>
 
@@ -425,13 +531,34 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
     .acoes-formulario .btn-primario { flex: 1; }
     .btn-cancelar { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 0.65rem 0.9rem; border-radius: 6px; font-weight: 600; cursor: pointer; }
     .acoes-evento { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .btn-totem { background: #0f172a; color: #fff; border: 1px solid #0f172a; padding: 0.45rem 0.85rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-totem:hover:not(:disabled) { background: #1e293b; }
+    .btn-imagem { background: #f8fafc; color: #334155; border: 1px solid #cbd5e1; padding: 0.45rem 0.8rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-imagem:hover { background: #e2e8f0; }
+    .painel-banner-totem { display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.7rem 0.85rem; margin-bottom: 1rem; }
+    .thumb-banner { width: 42px; height: 58px; object-fit: cover; border-radius: 5px; border: 1px solid #cbd5e1; background: #0f172a; }
+    .banner-info { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.84rem; }
+    .banner-acoes { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .grupo-ajuste { display: inline-flex; background: #e2e8f0; border-radius: 6px; padding: 2px; gap: 2px; }
+    .grupo-ajuste button { border: none; background: transparent; color: #475569; padding: 0.35rem 0.6rem; border-radius: 4px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+    .grupo-ajuste button.ativo { background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .painel-cor-totem { display: flex; justify-content: space-between; align-items: center; gap: 0.85rem; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.65rem 0.85rem; margin-bottom: 1rem; }
+    .cor-cabecalho { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.84rem; }
+    .cor-controles { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+    .seletor-cor { flex-direction: row; align-items: center; gap: 0.45rem; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.25rem 0.5rem; cursor: pointer; }
+    .seletor-cor input[type="color"] { width: 24px; height: 24px; padding: 0; border: none; background: transparent; cursor: pointer; }
+    .codigo-cor { font-family: ui-monospace, monospace; font-size: 0.78rem; color: #334155; }
+    .paleta-cores { display: flex; align-items: center; gap: 0.35rem; }
+    .swatch-cor { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #cbd5e1; padding: 0; cursor: pointer; transition: transform 0.12s; }
+    .swatch-cor:hover { transform: scale(1.12); }
+    .swatch-cor.ativa { border-color: #2563eb; box-shadow: 0 0 0 2px #bfdbfe; }
     .btn-pdf { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 0.45rem 0.8rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
     .btn-pdf:hover:not(:disabled) { background: #dcfce7; }
     .btn-editar { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 0.45rem 0.8rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
     .btn-editar:hover:not(:disabled) { background: #dbeafe; }
     .btn-excluir { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 0.45rem 0.8rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
     .btn-excluir:hover:not(:disabled) { background: #fee2e2; }
-    .btn-pdf:disabled, .btn-editar:disabled, .btn-excluir:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-totem:disabled, .btn-pdf:disabled, .btn-editar:disabled, .btn-excluir:disabled { opacity: 0.55; cursor: not-allowed; }
     .banner-sucesso { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 0.85rem; border-radius: 8px; margin-bottom: 1rem; font-weight: 500; }
     .signalr-status { font-size: 0.78rem; font-weight: 600; color: #94a3b8; }
     .signalr-status.online { color: #16a34a; }
@@ -481,6 +608,19 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   readonly ultimoResultadoCheckIn = signal<CheckInResponse | null>(null);
   readonly mensagemErro = signal<string | null>(null);
   readonly mensagemSucesso = signal<string | null>(null);
+  readonly imagemTotemAtual = signal<string | null>(null);
+  readonly infoImagemTotem = signal<string | null>(null);
+  readonly modoAjusteImagemAtual = signal<'cover' | 'contain'>('cover');
+  readonly corFundoTotemAtual = signal<string>('#ffffff');
+
+  readonly coresSugeridas = [
+    { nome: 'Branco', hex: '#ffffff' },
+    { nome: 'Cinza Suave', hex: '#f1f5f9' },
+    { nome: 'Azul Noite', hex: '#0f172a' },
+    { nome: 'Azul Royal', hex: '#1e3a8a' },
+    { nome: 'Esmeralda', hex: '#064e3b' },
+    { nome: 'Vinho', hex: '#4c0519' }
+  ];
 
   documentoFallback = '';
 
@@ -611,6 +751,106 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     this.resetarFormularioEvento();
   }
 
+  abrirJanelaTotem(evento: EventoAulaResponse): void {
+    this.desligarCameraTotem();
+    const url = `${window.location.origin}/totem/${evento.id}`;
+    window.open(url, `totem_${evento.id}`, 'width=1360,height=860,resizable=yes,scrollbars=yes');
+  }
+
+  aoSelecionarImagemTotem(event: Event, eventoId: string): void {
+    const input = event.target as HTMLInputElement;
+    const arquivo = input.files?.[0];
+    if (!arquivo) return;
+
+    if (!arquivo.type.startsWith('image/')) {
+      this.mensagemErro.set('Selecione um arquivo de imagem válido (PNG, JPG ou WebP).');
+      input.value = '';
+      return;
+    }
+
+    this.mensagemErro.set(null);
+    const chave = `olhar_presente_totem_imagem_${eventoId}`;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : null;
+      if (!dataUrl) return;
+
+      const salvar = (valor: string) => {
+        try {
+          localStorage.setItem(chave, valor);
+          this.imagemTotemAtual.set(valor);
+          this.mensagemSucesso.set('Imagem do totem atualizada para este evento.');
+        } catch {
+          this.mensagemErro.set('Imagem muito grande para armazenamento local. Tente um arquivo menor.');
+        }
+      };
+
+      if (arquivo.size > 2_000_000) {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1920;
+          const escala = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * escala);
+          canvas.height = Math.round(img.height * escala);
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            salvar(canvas.toDataURL('image/jpeg', 0.9));
+          }
+        };
+        img.src = dataUrl;
+      } else {
+        salvar(dataUrl);
+      }
+      input.value = '';
+    };
+    reader.readAsDataURL(arquivo);
+  }
+
+  removerImagemTotem(eventoId: string): void {
+    localStorage.removeItem(`olhar_presente_totem_imagem_${eventoId}`);
+    this.imagemTotemAtual.set(null);
+    this.infoImagemTotem.set(null);
+    this.mensagemSucesso.set('Imagem do totem removida.');
+  }
+
+  aoCarregarPreviewImagem(event: Event): void {
+    const img = event.target as HTMLImageElement;
+    const dataUrl = this.imagemTotemAtual();
+    const kb = dataUrl ? Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024)) : null;
+    const dim = `${img.naturalWidth} × ${img.naturalHeight} px`;
+    this.infoImagemTotem.set(kb ? `${dim} • ~${kb} KB (recomendado: 1080 × 1920 ou 1080 × 1350 px)` : dim);
+  }
+
+  definirModoAjusteImagem(eventoId: string, modo: 'cover' | 'contain'): void {
+    this.modoAjusteImagemAtual.set(modo);
+    localStorage.setItem(`olhar_presente_totem_ajuste_${eventoId}`, modo);
+  }
+
+  private carregarImagemTotem(eventoId: string): void {
+    const salvo = localStorage.getItem(`olhar_presente_totem_imagem_${eventoId}`);
+    this.imagemTotemAtual.set(salvo);
+    if (!salvo) {
+      this.infoImagemTotem.set(null);
+    }
+    const ajuste = localStorage.getItem(`olhar_presente_totem_ajuste_${eventoId}`);
+    this.modoAjusteImagemAtual.set(ajuste === 'contain' ? 'contain' : 'cover');
+    const corSalva = localStorage.getItem(`olhar_presente_totem_cor_${eventoId}`);
+    this.corFundoTotemAtual.set(corSalva || '#ffffff');
+  }
+
+  aoAlterarCorFundoTotem(event: Event, eventoId: string): void {
+    const input = event.target as HTMLInputElement;
+    this.definirCorFundoTotem(eventoId, input.value);
+  }
+
+  definirCorFundoTotem(eventoId: string, hex: string): void {
+    const cor = hex || '#ffffff';
+    this.corFundoTotemAtual.set(cor);
+    localStorage.setItem(`olhar_presente_totem_cor_${eventoId}`, cor);
+  }
+
   exportarRelatorioPdf(evento: EventoAulaResponse): void {
     this.gerandoPdf.set(true);
     this.mensagemErro.set(null);
@@ -712,6 +952,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
 
     this.eventoSelecionado.set(evento);
     this.ultimoResultadoCheckIn.set(null);
+    this.carregarImagemTotem(evento.id);
     this.carregarPresencas(evento.id);
     await this.signalRService.conectarEEntrarNoEvento(evento.id);
   }
