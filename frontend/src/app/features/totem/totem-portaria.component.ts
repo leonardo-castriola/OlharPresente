@@ -22,6 +22,14 @@ import {
   InscritoPresencaDto
 } from '../../core/models/evento.model';
 import { CheckInResponse } from '../../core/models/biometria-checkin.model';
+import {
+  DetectorAproximacaoRosto,
+  extrairLuminanciasRoiCentral
+} from './detector-aproximacao';
+
+interface NativeFaceDetector {
+  detect(source: HTMLVideoElement): Promise<Array<{ boundingBox?: { width: number } }>>;
+}
 
 @Component({
   selector: 'app-totem-portaria',
@@ -131,7 +139,7 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                   <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
                 </svg>
                 <div class="conteudo-feedback">
-                  <strong>Não foi possível confirmar</strong>
+                  <strong>{{ ehAutoatendimento() ? 'Procure o atendente na recepção' : 'Não foi possível confirmar' }}</strong>
                   <p>{{ mensagemErro() }}</p>
                 </div>
                 <button type="button" class="btn-limpar-feedback" (click)="limparFeedback()">Limpar</button>
@@ -155,7 +163,7 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
               </div>
             } @else {
               <section class="totem-card">
-                <div class="grade-totem" [class.coluna-unica]="ehAutoatendimento()">
+                <div class="grade-totem">
                   <!-- CÂMERA DO TOTEM -->
                   <div class="box-camera">
                     <div class="palco-camera">
@@ -164,14 +172,28 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
 
                       @if (cameraTotemAtiva()) {
                         <div class="guia-rosto" aria-hidden="true">
-                          <div class="oval-rosto"></div>
+                          <div class="oval-rosto" [class.detectando]="aproximacaoDetectada() || validandoRosto()"></div>
                         </div>
                         <div class="dica-camera">
-                          {{ validandoRosto() ? 'Identificando rosto...' : 'Posicione o rosto na moldura em local iluminado' }}
+                          @if (validandoRosto()) {
+                            Identificando rosto...
+                          } @else if (ehAutoatendimento() && emCooldown()) {
+                            Pronto para o próximo participante em instantes...
+                          } @else if (ehAutoatendimento() && aproximacaoDetectada()) {
+                            Mantenha o rosto parado por um instante...
+                          } @else if (ehAutoatendimento()) {
+                            Aproxime o rosto na moldura para validação automática
+                          } @else {
+                            Posicione o rosto na moldura em local iluminado
+                          }
                         </div>
                       } @else {
                         <div class="placeholder-totem">
-                          <p class="texto-placeholder">Toque abaixo para iniciar a câmera de reconhecimento facial</p>
+                          <p class="texto-placeholder">
+                            {{ ehAutoatendimento()
+                              ? 'Toque abaixo para iniciar a câmera de autoatendimento automático'
+                              : 'Toque abaixo para iniciar a câmera de reconhecimento facial' }}
+                          </p>
                           <button type="button" class="btn-primario btn-touch-lg" (click)="ligarCameraTotem()">
                             Ligar Câmera do Totem
                           </button>
@@ -181,19 +203,33 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
 
                     @if (cameraTotemAtiva()) {
                       <div class="controles-totem">
-                        <button
-                          type="button"
-                          class="btn-capturar btn-touch-lg"
-                          [disabled]="validandoRosto() || emCooldown()"
-                          (click)="capturarEValidarRosto()">
-                          @if (validandoRosto()) {
-                            Identificando...
-                          } @else if (emCooldown()) {
-                            Aguarde um instante...
-                          } @else {
-                            Validar Presença Agora
-                          }
-                        </button>
+                        @if (ehAutoatendimento()) {
+                          <div class="status-auto-totem" role="status" aria-live="polite">
+                            @if (validandoRosto()) {
+                              ● Identificando presença automaticamente...
+                            } @else if (emCooldown()) {
+                              ● Aguardando próximo participante...
+                            } @else if (aproximacaoDetectada()) {
+                              ● Rosto detectado — validando em instantes...
+                            } @else {
+                              ● Captura automática ativa — aproxime-se da câmera
+                            }
+                          </div>
+                        } @else {
+                          <button
+                            type="button"
+                            class="btn-capturar btn-touch-lg"
+                            [disabled]="validandoRosto() || emCooldown()"
+                            (click)="capturarEValidarRosto()">
+                            @if (validandoRosto()) {
+                              Identificando...
+                            } @else if (emCooldown()) {
+                              Aguarde um instante...
+                            } @else {
+                              Validar Presença Agora
+                            }
+                          </button>
+                        }
                         <button type="button" class="btn-secundario btn-touch-md" (click)="desligarCameraTotem()">
                           Desligar
                         </button>
@@ -201,7 +237,7 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                     }
                   </div>
 
-                  <!-- FEEDBACK DO CHECK-IN E FALLBACK MANUAL -->
+                  <!-- FEEDBACK DO CHECK-IN E FALLBACK (APENAS MODO ATENDENTE) -->
                   <div class="box-fallback">
                     @if (ultimoResultadoCheckIn(); as resultado) {
                       <div
@@ -218,6 +254,7 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                           }
                         </svg>
                         <div class="conteudo-feedback">
+                          <span class="nome-confirmado">{{ resultado.nomeParticipante }}</span>
                           <strong>{{ resultado.mensagem }}</strong>
                           @if (resultado.nivelConfianca) {
                             <p>Similaridade: {{ (resultado.nivelConfianca * 100).toFixed(1) }}%</p>
@@ -228,31 +265,24 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                       </div>
                     } @else if (!mensagemErro()) {
                       <div class="estado-espera" role="status">
-                        <strong>Pronto para check-in</strong>
+                        <strong>{{ ehAutoatendimento() ? 'Aproxime-se da câmera' : 'Pronto para check-in' }}</strong>
                         <p>
                           {{ ehAutoatendimento()
-                            ? 'Olhe para a câmera e toque em Validar Presença Agora.'
+                            ? 'Posicione seu rosto na moldura. Sua presença será validada automaticamente sem precisar tocar na tela.'
                             : 'Posicione o participante na câmera ou use o fallback por documento abaixo.' }}
                         </p>
                       </div>
                     }
 
-                    @if (ehAutoatendimento() && !mostrarFallbackManual()) {
-                      <button
-                        type="button"
-                        class="btn-fallback-toggle"
-                        (click)="mostrarFallbackManual.set(true)">
-                        Problemas com a câmera ou sem biometria? Usar documento
-                      </button>
+                    @if (ehAutoatendimento()) {
+                      <div class="nota-atendente" role="note">
+                        <strong>Sem biometria facial cadastrada?</strong>
+                        <p>Procure o atendente na recepção para realizar a validação da sua presença.</p>
+                      </div>
                     } @else {
                       <div class="fallback-form">
                         <div class="fallback-topo">
                           <h4>Check-in Manual (Fallback)</h4>
-                          @if (ehAutoatendimento()) {
-                            <button type="button" class="btn-link" (click)="mostrarFallbackManual.set(false)">
-                              Ocultar
-                            </button>
-                          }
                         </div>
                         <p class="meta-card">Use caso a câmera falhe ou o participante não possua biometria cadastrada.</p>
                         <div class="linha-fallback">
@@ -277,8 +307,30 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
               </section>
             }
 
-            <!-- LISTA DE PRESENÇA (EXIBIDA SOMENTE NO MODO ATENDENTE, SEM DOCUMENTO) -->
-            @if (!ehAutoatendimento()) {
+            <!-- AUTOATENDIMENTO: 10 ÚLTIMAS PRESENÇAS CONFIRMADAS (ORDEM DECRESCENTE, SEM DOCUMENTO) -->
+            @if (ehAutoatendimento()) {
+              <section class="totem-card">
+                <div class="topo-lista">
+                  <h3>Últimas Presenças Confirmadas ({{ ultimasPresencasConfirmadas().length }})</h3>
+                </div>
+
+                @if (ultimasPresencasConfirmadas().length === 0) {
+                  <p class="vazio">Nenhuma presença confirmada até o momento.</p>
+                } @else {
+                  <ol class="lista-ultimas-presencas" aria-label="Últimas 10 presenças confirmadas">
+                    @for (item of ultimasPresencasConfirmadas(); track item.inscricaoId) {
+                      <li class="item-ultima-presenca">
+                        <span class="ultima-nome">{{ item.nomeCompleto }}</span>
+                        <span class="ultima-hora">
+                          {{ item.dataHoraCheckIn ? (item.dataHoraCheckIn | date: 'HH:mm:ss') : '-' }}
+                        </span>
+                      </li>
+                    }
+                  </ol>
+                }
+              </section>
+            } @else {
+              <!-- MODO ATENDENTE: LISTA COMPLETA DE INSCRITOS E PRESENTES (SEM DOCUMENTO) -->
               <section class="totem-card">
                 <div class="topo-lista">
                   <h3>Lista de Presença ({{ totalPresentes() }} / {{ inscritos().length }} presentes)</h3>
@@ -428,8 +480,15 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvasTotem');
   private mediaStream: MediaStream | null = null;
   private timerVerificacao: ReturnType<typeof setInterval> | null = null;
+  private timerDeteccaoAuto: ReturnType<typeof setInterval> | null = null;
   private timerRearme: ReturnType<typeof setTimeout> | null = null;
   private timerCooldown: ReturnType<typeof setTimeout> | null = null;
+  private canvasAnalise: HTMLCanvasElement | null = null;
+  private detectorAproximacao = new DetectorAproximacaoRosto();
+  private detectorFacialNativo: NativeFaceDetector | null = null;
+  private ciclosFaceNativa = 0;
+  private aguardandoSaidaFaceNativa = false;
+  private analisandoFrame = false;
   private inicioPermitidoMs: number | null = null;
   private limiteEncerramentoMs: number | null = null;
   private encerrandoAutomaticamente = false;
@@ -440,6 +499,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   readonly evento = signal<EventoAulaResponse | null>(null);
   readonly inscritos = signal<InscritoPresencaDto[]>([]);
   readonly cameraTotemAtiva = signal(false);
+  readonly aproximacaoDetectada = signal(false);
   readonly validandoRosto = signal(false);
   readonly processandoManual = signal(false);
   readonly emCooldown = signal(false);
@@ -456,12 +516,21 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   readonly modoAjusteImagem = signal<'cover' | 'contain'>('cover');
   readonly corFundoTotem = signal<string>('#0f172a');
   readonly modoOperacao = signal<'atendente' | 'autoatendimento'>('atendente');
-  readonly mostrarFallbackManual = signal(false);
   readonly emTelaCheia = signal(false);
   readonly suportaTelaCheia = typeof document !== 'undefined' && !!document.documentElement?.requestFullscreen;
 
   readonly ehFundoEscuro = computed(() => this.calcularLuminanciaHex(this.corFundoTotem()) < 0.38);
   readonly ehAutoatendimento = computed(() => this.modoOperacao() === 'autoatendimento');
+  readonly ultimasPresencasConfirmadas = computed(() =>
+    this.inscritos()
+      .filter((i) => i.presente)
+      .sort((a, b) => {
+        const tA = a.dataHoraCheckIn ? new Date(a.dataHoraCheckIn).getTime() : 0;
+        const tB = b.dataHoraCheckIn ? new Date(b.dataHoraCheckIn).getTime() : 0;
+        return tB - tA;
+      })
+      .slice(0, 10)
+  );
 
   documentoFallback = '';
 
@@ -478,8 +547,13 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     } else if (ev.key === this.chaveCorStorage(this.eventoIdAtual)) {
       this.corFundoTotem.set(ev.newValue || '#0f172a');
     } else if (ev.key === this.chaveModoStorage(this.eventoIdAtual)) {
-      this.modoOperacao.set(ev.newValue === 'autoatendimento' ? 'autoatendimento' : 'atendente');
-      this.mostrarFallbackManual.set(false);
+      const novoModo = ev.newValue === 'autoatendimento' ? 'autoatendimento' : 'atendente';
+      this.modoOperacao.set(novoModo);
+      if (novoModo === 'autoatendimento' && this.cameraTotemAtiva()) {
+        this.iniciarDeteccaoAutomatica();
+      } else {
+        this.pararDeteccaoAutomatica();
+      }
     } else if (ev.key === this.chaveEventoAtualizadoStorage(this.eventoIdAtual)) {
       this.recarregarDadosEvento(this.eventoIdAtual);
     }
@@ -489,7 +563,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     effect(() => {
       const notificacao = this.signalRService.ultimoCheckInRecebido();
       const atual = this.evento();
-      if (notificacao && atual && notificacao.eventoAulaId === atual.id && !this.ehAutoatendimento()) {
+      if (notificacao && atual && notificacao.eventoAulaId === atual.id) {
         this.carregarPresencas(atual.id);
       }
     });
@@ -529,6 +603,15 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
         this.iniciarMonitoramentoPrazo();
         this.carregarPresencas(encontrado.id);
         await this.signalRService.conectarEEntrarNoEvento(encontrado.id);
+
+        if (
+          this.ehAutoatendimento() &&
+          encontrado.status === EnumStatusEvento.EmAndamento &&
+          !this.aguardandoAbertura() &&
+          !this.prazoExpirado()
+        ) {
+          setTimeout(() => void this.ligarCameraTotem(true), 0);
+        }
       },
       error: () => {
         this.carregando.set(false);
@@ -569,10 +652,18 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     });
   }
 
-  async ligarCameraTotem(): Promise<void> {
-    this.limparFeedback();
+  async ligarCameraTotem(silencioso = false): Promise<void> {
+    if (!silencioso) {
+      this.limparFeedback();
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
-      this.mensagemErro.set('Este navegador não oferece suporte à câmera. Utilize o check-in manual.');
+      if (!silencioso) {
+        this.mensagemErro.set(
+          this.ehAutoatendimento()
+            ? 'Este dispositivo não oferece suporte à câmera. Por favor, procure o atendente na recepção.'
+            : 'Este navegador não oferece suporte à câmera. Utilize o check-in manual.'
+        );
+      }
       return;
     }
 
@@ -585,22 +676,39 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
       if (video) {
         video.srcObject = this.mediaStream;
         this.cameraTotemAtiva.set(true);
+        if (this.ehAutoatendimento()) {
+          this.iniciarDeteccaoAutomatica();
+        }
       }
     } catch (erro: unknown) {
+      if (silencioso) return;
       const nomeErro = erro instanceof DOMException ? erro.name : '';
       if (nomeErro === 'NotAllowedError' || nomeErro === 'PermissionDeniedError') {
-        this.mensagemErro.set('Permissão da câmera negada. Libere o acesso à webcam no navegador ou use o check-in manual.');
+        this.mensagemErro.set(
+          this.ehAutoatendimento()
+            ? 'Permissão da câmera negada. Libere o acesso à webcam ou procure o atendente na recepção.'
+            : 'Permissão da câmera negada. Libere o acesso à webcam no navegador ou use o check-in manual.'
+        );
       } else if (nomeErro === 'NotFoundError' || nomeErro === 'DevicesNotFoundError') {
-        this.mensagemErro.set('Nenhuma câmera encontrada neste dispositivo. Utilize o check-in manual.');
+        this.mensagemErro.set(
+          this.ehAutoatendimento()
+            ? 'Nenhuma câmera encontrada neste totem. Por favor, procure o atendente na recepção.'
+            : 'Nenhuma câmera encontrada neste dispositivo. Utilize o check-in manual.'
+        );
       } else if (nomeErro === 'NotReadableError' || nomeErro === 'TrackStartError') {
         this.mensagemErro.set('A câmera está ocupada por outro aplicativo ou janela. Feche-o e tente novamente.');
       } else {
-        this.mensagemErro.set('Não foi possível ativar a câmera do totem. Utilize o check-in manual.');
+        this.mensagemErro.set(
+          this.ehAutoatendimento()
+            ? 'Não foi possível ativar a câmera do totem. Procure o atendente na recepção.'
+            : 'Não foi possível ativar a câmera do totem. Utilize o check-in manual.'
+        );
       }
     }
   }
 
   desligarCameraTotem(): void {
+    this.pararDeteccaoAutomatica();
     if (this.mediaStream) {
       this.mediaStream.getTracks().forEach((t) => t.stop());
       this.mediaStream = null;
@@ -665,9 +773,6 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
           this.processandoManual.set(false);
           this.ultimoResultadoCheckIn.set(res);
           this.documentoFallback = '';
-          if (this.ehAutoatendimento()) {
-            this.mostrarFallbackManual.set(false);
-          }
           this.carregarPresencas(ev.id);
           this.agendarCooldownERearme();
         },
@@ -710,12 +815,14 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   private agendarCooldownERearme(): void {
     this.cancelarTimersFeedback();
     this.emCooldown.set(true);
+    this.aproximacaoDetectada.set(false);
 
-    // Cooldown curto (2s) evita duplo acionamento acidental em telas touch
+    // No autoatendimento dá tempo (4s) para o participante ler o nome e sair da frente da câmera
+    const cooldownMs = this.ehAutoatendimento() ? 4000 : 2000;
     this.timerCooldown = setTimeout(() => {
       this.emCooldown.set(false);
       this.timerCooldown = null;
-    }, 2000);
+    }, cooldownMs);
 
     // Rearme automático (6s) limpa o feedback anterior e retorna à tela de espera
     this.timerRearme = setTimeout(() => {
@@ -723,6 +830,116 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
       this.mensagemErro.set(null);
       this.timerRearme = null;
     }, 6000);
+  }
+
+  private iniciarDeteccaoAutomatica(): void {
+    this.pararDeteccaoAutomatica();
+    this.detectorAproximacao.resetar();
+    this.ciclosFaceNativa = 0;
+    this.aguardandoSaidaFaceNativa = false;
+
+    const ctorFace = (window as unknown as { FaceDetector?: new (opts?: { fastMode?: boolean; maxDetectedFaces?: number }) => NativeFaceDetector }).FaceDetector;
+    if (typeof ctorFace === 'function') {
+      try {
+        this.detectorFacialNativo = new ctorFace({ fastMode: true, maxDetectedFaces: 1 });
+      } catch {
+        this.detectorFacialNativo = null;
+      }
+    }
+
+    this.timerDeteccaoAuto = setInterval(() => {
+      void this.executarCicloDeteccaoAutomatica();
+    }, 350);
+  }
+
+  private pararDeteccaoAutomatica(): void {
+    if (this.timerDeteccaoAuto !== null) {
+      clearInterval(this.timerDeteccaoAuto);
+      this.timerDeteccaoAuto = null;
+    }
+    this.aproximacaoDetectada.set(false);
+    this.detectorAproximacao.resetar();
+    this.ciclosFaceNativa = 0;
+    this.aguardandoSaidaFaceNativa = false;
+  }
+
+  async executarCicloDeteccaoAutomatica(): Promise<void> {
+    if (
+      this.analisandoFrame ||
+      !this.ehAutoatendimento() ||
+      !this.cameraTotemAtiva() ||
+      this.validandoRosto() ||
+      this.emCooldown() ||
+      this.aguardandoAbertura() ||
+      this.prazoExpirado()
+    ) {
+      return;
+    }
+
+    const video = this.videoRef()?.nativeElement;
+    if (!video || video.readyState < 2) return;
+
+    this.analisandoFrame = true;
+    try {
+      if (this.detectorFacialNativo) {
+        try {
+          const rostos = await this.detectorFacialNativo.detect(video);
+          const larguraVideo = video.videoWidth || 640;
+          const rostoProximo = rostos.some(
+            (r) => (r.boundingBox?.width ?? 0) >= larguraVideo * 0.14
+          );
+
+          if (!rostoProximo) {
+            this.ciclosFaceNativa = 0;
+            this.aguardandoSaidaFaceNativa = false;
+            this.aproximacaoDetectada.set(false);
+            return;
+          }
+
+          if (this.aguardandoSaidaFaceNativa) {
+            this.aproximacaoDetectada.set(false);
+            return;
+          }
+
+          this.ciclosFaceNativa++;
+          if (this.ciclosFaceNativa >= 2) {
+            this.ciclosFaceNativa = 0;
+            this.aguardandoSaidaFaceNativa = true;
+            this.aproximacaoDetectada.set(false);
+            this.capturarEValidarRosto();
+          } else {
+            this.aproximacaoDetectada.set(true);
+          }
+          return;
+        } catch {
+          // Fallback para o detector leve por luminância na região oval
+          this.detectorFacialNativo = null;
+        }
+      }
+
+      if (!this.canvasAnalise) {
+        this.canvasAnalise = document.createElement('canvas');
+        this.canvasAnalise.width = 96;
+        this.canvasAnalise.height = 72;
+      }
+
+      const ctx = this.canvasAnalise.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+
+      ctx.drawImage(video, 0, 0, this.canvasAnalise.width, this.canvasAnalise.height);
+      const imageData = ctx.getImageData(0, 0, this.canvasAnalise.width, this.canvasAnalise.height);
+      const amostra = extrairLuminanciasRoiCentral(imageData);
+      const estado = this.detectorAproximacao.avaliarAmostra(amostra);
+
+      if (estado === 'capturar') {
+        this.aproximacaoDetectada.set(false);
+        this.capturarEValidarRosto();
+      } else {
+        this.aproximacaoDetectada.set(estado === 'aproximando');
+      }
+    } finally {
+      this.analisandoFrame = false;
+    }
   }
 
   private cancelarTimersFeedback(): void {
@@ -741,9 +958,21 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
       return 'Sem conexão com o servidor. Verifique a rede e tente novamente.';
     }
     if (err.status === 503 || err.status === 504) {
-      return 'Serviço de reconhecimento temporariamente ocupado. Tente novamente ou utilize o check-in manual.';
+      return this.ehAutoatendimento()
+        ? 'Serviço de reconhecimento temporariamente ocupado. Aguarde um instante ou procure o atendente na recepção.'
+        : 'Serviço de reconhecimento temporariamente ocupado. Tente novamente ou utilize o check-in manual.';
     }
-    return err.error?.erro ?? padrao;
+
+    const mensagemServidor = err.error?.erro ?? '';
+    if (this.ehAutoatendimento()) {
+      const ehErroHorario = /janela|prazo|andamento/i.test(mensagemServidor);
+      if (ehErroHorario) {
+        return mensagemServidor;
+      }
+      return 'Biometria facial não identificada para este evento. Por favor, procure o atendente na recepção para realizar a validação da sua presença.';
+    }
+
+    return mensagemServidor || padrao;
   }
 
   private chaveImagemStorage(eventoId: string): string {
@@ -877,8 +1106,19 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const estavaAguardando = this.aguardandoAbertura();
     this.aguardandoAbertura.set(false);
     this.tempoParaAberturaTexto.set('');
+
+    if (
+      estavaAguardando &&
+      this.ehAutoatendimento() &&
+      !this.cameraTotemAtiva() &&
+      this.evento()?.status === EnumStatusEvento.EmAndamento &&
+      !this.prazoExpirado()
+    ) {
+      setTimeout(() => void this.ligarCameraTotem(true), 0);
+    }
 
     if (this.limiteEncerramentoMs === null) return;
     const restanteMs = Math.max(0, this.limiteEncerramentoMs - agoraMs);

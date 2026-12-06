@@ -443,8 +443,8 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                   <strong>Modo da Janela do Totem</strong>
                   <span class="meta">
                     {{ modoOperacaoTotemAtual() === 'autoatendimento'
-                      ? 'Autoatendimento: oculta a lista de presenças na tela pública'
-                      : 'Atendente: exibe câmera, fallback manual e lista de presenças' }}
+                      ? 'Autoatendimento: captura automática por aproximação, exibe as 10 últimas presenças e orienta sem biometria ao atendente'
+                      : 'Atendente: exibe câmera manual, fallback por documento e lista completa de presenças' }}
                   </span>
                 </div>
                 <div class="grupo-ajuste" role="group" aria-label="Modo de operação do totem">
