@@ -149,17 +149,48 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                   </div>
 
                   <div class="rodape-evento">
-                    <span class="badge-vagas">
-                      {{ evento.totalInscritos }} / {{ evento.capacidadeMaxima }} inscritos
-                    </span>
+                    <div class="badges-evento">
+                      <span class="badge-vagas">
+                        {{ evento.totalInscritos }} / {{ evento.capacidadeMaxima }} inscritos
+                      </span>
+                      @if (evento.presencaRegistrada) {
+                        <span class="tag-presente">Presença confirmada</span>
+                      } @else if (evento.usuarioInscrito) {
+                        <span class="tag-presente">Inscrito</span>
+                      }
+                    </div>
 
-                    <button
-                      type="button"
-                      class="btn-primario btn-inscrever"
-                      [disabled]="evento.totalInscritos >= evento.capacidadeMaxima"
-                      (click)="inscreverNoEvento(evento.id)">
-                      {{ evento.totalInscritos >= evento.capacidadeMaxima ? 'Lotado' : 'Inscrever-se' }}
-                    </button>
+                    @if (evento.presencaRegistrada) {
+                      <button
+                        type="button"
+                        class="btn-secundario btn-inscrever"
+                        disabled
+                        title="Inscrições com presença registrada não podem ser desfeitas">
+                        Presença Confirmada
+                      </button>
+                    } @else if (evento.usuarioInscrito) {
+                      <button
+                        type="button"
+                        class="btn-perigo btn-inscrever"
+                        [disabled]="processandoEventoId() === evento.id"
+                        (click)="desfazerInscricao(evento)">
+                        {{ processandoEventoId() === evento.id ? 'Desfazendo...' : 'Desfazer Inscrição' }}
+                      </button>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn-primario btn-inscrever"
+                        [disabled]="evento.totalInscritos >= evento.capacidadeMaxima || processandoEventoId() === evento.id"
+                        (click)="inscreverNoEvento(evento.id)">
+                        @if (processandoEventoId() === evento.id) {
+                          Inscrevendo...
+                        } @else if (evento.totalInscritos >= evento.capacidadeMaxima) {
+                          Lotado
+                        } @else {
+                          Inscrever-se
+                        }
+                      </button>
+                    }
                   </div>
                 </article>
               }
@@ -240,7 +271,8 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
     .item-evento h4 { margin: 0 0 0.25rem; color: var(--cor-texto-principal); }
     .meta { margin: 0; font-size: 0.825rem; color: var(--cor-texto-suave); }
     .desc-evento { margin: 0.5rem 0 0; font-size: 0.875rem; line-height: 1.55; text-align: justify; }
-    .rodape-evento { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.25rem; }
+    .rodape-evento { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.25rem; }
+    .badges-evento { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     .btn-inscrever { white-space: nowrap; flex-shrink: 0; }
     .badge-vagas { display: inline-block; background: var(--cor-primaria-suave); color: var(--cor-primaria-hover); font-size: 0.76rem; font-weight: 600; padding: 0.22rem 0.55rem; border-radius: var(--raio-pill); }
   `]
@@ -257,6 +289,7 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
   readonly cameraAtiva = signal(false);
   readonly processandoBiometria = signal(false);
   readonly carregandoEventos = signal(false);
+  readonly processandoEventoId = signal<string | null>(null);
   readonly eventos = signal<EventoAulaResponse[]>([]);
   readonly termoLgpd = signal<TermoConsentimentoBiometriaResponse | null>(null);
   readonly feedbackGlobal = signal<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
@@ -389,15 +422,41 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
 
   inscreverNoEvento(eventoId: string): void {
     this.feedbackGlobal.set(null);
+    this.processandoEventoId.set(eventoId);
     this.eventosService.inscrever(eventoId).subscribe({
       next: (res) => {
+        this.processandoEventoId.set(null);
         this.feedbackGlobal.set({ tipo: 'sucesso', texto: res.mensagem });
         this.carregarEventos();
       },
       error: (err) => {
+        this.processandoEventoId.set(null);
         this.feedbackGlobal.set({
           tipo: 'erro',
           texto: err.error?.erro ?? 'Não foi possível concluir sua inscrição.'
+        });
+      }
+    });
+  }
+
+  desfazerInscricao(evento: EventoAulaResponse): void {
+    if (!window.confirm(`Deseja realmente desfazer sua inscrição em "${evento.titulo}"?`)) {
+      return;
+    }
+
+    this.feedbackGlobal.set(null);
+    this.processandoEventoId.set(evento.id);
+    this.eventosService.cancelarInscricao(evento.id).subscribe({
+      next: (res) => {
+        this.processandoEventoId.set(null);
+        this.feedbackGlobal.set({ tipo: 'sucesso', texto: res.mensagem });
+        this.carregarEventos();
+      },
+      error: (err) => {
+        this.processandoEventoId.set(null);
+        this.feedbackGlobal.set({
+          tipo: 'erro',
+          texto: err.error?.erro ?? 'Não foi possível desfazer sua inscrição.'
         });
       }
     });
