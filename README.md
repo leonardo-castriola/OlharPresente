@@ -100,7 +100,8 @@ OlharPresente/
 │   │   │   ├── 20261204170339_InitialCreate.cs
 │   │   │   ├── 20261205103106_AdicionarApresentadorEvento.cs
 │   │   │   ├── 20261205222918_AdicionarGovernancaBiometriaLgpd.cs
-│   │   │   └── 20261205231448_AdicionarAuditoriaAlteracaoPerfil.cs
+│   │   │   ├── 20261205231448_AdicionarAuditoriaAlteracaoPerfil.cs
+│   │   │   └── 20261206125602_AdicionarReaberturaTemporariaEvento.cs
 │   │   └── Repositories/
 │   │       ├── AuditoriaAlteracaoPerfilRepositorio.cs
 │   │       ├── AuditoriaConsentimentoRepositorio.cs
@@ -116,6 +117,7 @@ OlharPresente/
 │       └── ServicoTokenJwt.cs
 ├── OlharPresente.Api/               # API REST, SignalR, autenticação JWT e Swagger
 │   ├── BackgroundServices/
+│   │   ├── EncerramentoEventosExpiradosWorker.cs
 │   │   └── LimpezaBiometriaExpiradaWorker.cs
 │   ├── Controllers/
 │   │   ├── AutenticacaoController.cs
@@ -344,6 +346,7 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 | **Eventos** | `PATCH /api/eventos/{eventoId}/iniciar` | `Administrador` | Inicia o evento e libera a janela de check-in. |
 | **Eventos** | `PATCH /api/eventos/{eventoId}/encerrar` | `Administrador` | Encerra o evento. |
 | **Eventos** | `PATCH /api/eventos/{eventoId}/reabrir` | `Administrador` | Reabre um evento encerrado de volta para `EmAndamento` se ainda estiver dentro de `DataHoraFim + ToleranciaMinutosDepois`. |
+| **Eventos** | `PATCH /api/eventos/{eventoId}/reabrir-temporariamente` | `Administrador` | Reabre manualmente um evento encerrado por tempo determinado (`1` a `1440` min) após o término do prazo original, gravando `DataHoraLimiteReabertura` sem alterar `DataHoraFim`, liberando inscrições e check-in até o novo limite. |
 | **Eventos** | `POST /api/eventos/{eventoId}/inscrever` | Autenticado | Inscreve o usuário autenticado no evento (ou reativa inscrição cancelada). |
 | **Eventos** | `DELETE /api/eventos/{eventoId}/inscrever` | Autenticado | Desfaz a inscrição ativa do usuário autenticado (bloqueado se já houver presença registrada ou se o evento estiver encerrado). |
 | **Eventos** | `GET /api/eventos/{eventoId}/presencas` | `Administrador` | Consulta inscritos e status de presença do evento. |
