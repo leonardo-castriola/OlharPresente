@@ -1,25 +1,27 @@
 import { Routes } from '@angular/router';
 import { AutenticacaoComponent } from './features/autenticacao/autenticacao.component';
-import { PortalParticipanteComponent } from './features/participante/portal-participante.component';
-import { PainelAdminComponent } from './features/admin/painel-admin.component';
-import { TotemPortariaComponent } from './features/totem/totem-portaria.component';
 import { adminGuard, authGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   { path: 'login', component: AutenticacaoComponent },
   {
     path: 'participante',
-    component: PortalParticipanteComponent,
+    loadComponent: () =>
+      import('./features/participante/portal-participante.component').then(
+        (m) => m.PortalParticipanteComponent
+      ),
     canActivate: [authGuard]
   },
   {
     path: 'admin',
-    component: PainelAdminComponent,
+    loadComponent: () =>
+      import('./features/admin/painel-admin.component').then((m) => m.PainelAdminComponent),
     canActivate: [adminGuard]
   },
   {
     path: 'totem/:eventoId',
-    component: TotemPortariaComponent,
+    loadComponent: () =>
+      import('./features/totem/totem-portaria.component').then((m) => m.TotemPortariaComponent),
     canActivate: [adminGuard]
   },
   { path: '', redirectTo: 'login', pathMatch: 'full' },

@@ -34,6 +34,7 @@ export interface EventoAulaResponse {
   toleranciaMinutosDepois: number;
   usuarioInscrito?: boolean;
   presencaRegistrada?: boolean;
+  dataHoraLimiteReabertura?: string | null;
 }
 
 export interface InscritoPresencaDto {
