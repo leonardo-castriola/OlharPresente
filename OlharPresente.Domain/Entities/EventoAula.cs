@@ -116,8 +116,17 @@ public class EventoAula
         if (apresentadorNormalizado.Length > TamanhoMaximoApresentador)
             throw new RegraNegocioException($"O apresentador/palestrante deve ter no máximo {TamanhoMaximoApresentador} caracteres.");
 
-        if (dataHoraFim <= dataHoraInicio)
+        var inicioUtc = NormalizarUtc(dataHoraInicio);
+        var fimUtc = NormalizarUtc(dataHoraFim);
+
+        if (fimUtc <= inicioUtc)
             throw new RegraNegocioException("A data/hora de término deve ser posterior ao início.");
+
+        if (toleranciaMinutosAntes < 0)
+            throw new RegraNegocioException("A tolerância antes do início não pode ser negativa.");
+
+        if (toleranciaMinutosDepois < 0)
+            throw new RegraNegocioException("A tolerância depois do término não pode ser negativa.");
 
         if (capacidadeMaxima <= 0)
             throw new RegraNegocioException("A capacidade máxima deve ser maior que zero.");
@@ -126,17 +135,32 @@ public class EventoAula
         Descricao = descricaoNormalizada;
         Local = localNormalizado;
         Apresentador = apresentadorNormalizado;
-        DataHoraInicio = DateTime.SpecifyKind(dataHoraInicio, DateTimeKind.Utc);
-        DataHoraFim = DateTime.SpecifyKind(dataHoraFim, DateTimeKind.Utc);
-        ToleranciaMinutosAntes = Math.Max(0, toleranciaMinutosAntes);
-        ToleranciaMinutosDepois = Math.Max(0, toleranciaMinutosDepois);
+        DataHoraInicio = inicioUtc;
+        DataHoraFim = fimUtc;
+        ToleranciaMinutosAntes = toleranciaMinutosAntes;
+        ToleranciaMinutosDepois = toleranciaMinutosDepois;
         CapacidadeMaxima = capacidadeMaxima;
     }
 
-    public void IniciarEvento()
+    public DateTime ObterInicioJanelaCheckInUtc() => DataHoraInicio.AddMinutes(-ToleranciaMinutosAntes);
+
+    public DateTime ObterFimJanelaCheckInUtc() => DataHoraFim.AddMinutes(ToleranciaMinutosDepois);
+
+    public bool JanelaCheckInAindaNaoAbriu(DateTime agoraUtc)
+        => NormalizarUtc(agoraUtc) < ObterInicioJanelaCheckInUtc();
+
+    public bool PrazoValidacaoExpirado(DateTime agoraUtc)
+        => NormalizarUtc(agoraUtc) > ObterFimJanelaCheckInUtc();
+
+    public void IniciarEvento() => IniciarEvento(DateTime.UtcNow);
+
+    public void IniciarEvento(DateTime agoraUtc)
     {
         if (Status == EnumStatusEvento.Cancelado || Status == EnumStatusEvento.Encerrado)
             throw new RegraNegocioException("Não é possível iniciar um evento encerrado ou cancelado.");
+
+        if (PrazoValidacaoExpirado(agoraUtc))
+            throw new RegraNegocioException("Não é possível abrir a portaria pois o prazo limite para validação de presença deste evento já expirou.");
 
         Status = EnumStatusEvento.EmAndamento;
     }
@@ -154,8 +178,7 @@ public class EventoAula
         if (Status != EnumStatusEvento.Encerrado)
             return false;
 
-        var limiteEncerramentoValidacao = DataHoraFim.AddMinutes(ToleranciaMinutosDepois);
-        return agoraUtc <= limiteEncerramentoValidacao;
+        return !PrazoValidacaoExpirado(agoraUtc);
     }
 
     public void ReabrirEvento(DateTime agoraUtc)
@@ -163,8 +186,7 @@ public class EventoAula
         if (Status != EnumStatusEvento.Encerrado)
             throw new RegraNegocioException("Apenas eventos encerrados podem ser reabertos.");
 
-        var limiteEncerramentoValidacao = DataHoraFim.AddMinutes(ToleranciaMinutosDepois);
-        if (agoraUtc > limiteEncerramentoValidacao)
+        if (PrazoValidacaoExpirado(agoraUtc))
             throw new RegraNegocioException("Não é possível reabrir o evento pois o prazo limite para validação de presença já expirou.");
 
         Status = EnumStatusEvento.EmAndamento;
@@ -181,10 +203,23 @@ public class EventoAula
         if (Status != EnumStatusEvento.EmAndamento)
             throw new RegraNegocioException("O check-in só é permitido enquanto o evento estiver em andamento.");
 
-        var inicioPermitido = DataHoraInicio.AddMinutes(-ToleranciaMinutosAntes);
-        var fimPermitido = DataHoraFim.AddMinutes(ToleranciaMinutosDepois);
+        var referenciaUtc = NormalizarUtc(agoraUtc);
+        var inicioPermitido = ObterInicioJanelaCheckInUtc();
+        var fimPermitido = ObterFimJanelaCheckInUtc();
 
-        if (agoraUtc < inicioPermitido || agoraUtc > fimPermitido)
-            throw new RegraNegocioException("Fora da janela de horário permitida para registro de presença.");
+        if (referenciaUtc < inicioPermitido)
+            throw new RegraNegocioException(
+                $"Fora da janela de horário permitida: o check-in ainda não foi liberado (abre {ToleranciaMinutosAntes} min antes do início do evento).");
+
+        if (referenciaUtc > fimPermitido)
+            throw new RegraNegocioException(
+                $"Fora da janela de horário permitida: o prazo limite para registro de presença já encerrou (tolerância de {ToleranciaMinutosDepois} min após o término).");
     }
+
+    private static DateTime NormalizarUtc(DateTime valor) => valor.Kind switch
+    {
+        DateTimeKind.Utc => valor,
+        DateTimeKind.Local => valor.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(valor, DateTimeKind.Utc)
+    };
 }

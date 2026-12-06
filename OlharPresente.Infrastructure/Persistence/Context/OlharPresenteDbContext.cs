@@ -45,4 +45,25 @@ public class OlharPresenteDbContext(DbContextOptions<OlharPresenteDbContext> opt
                 ex);
         }
     }
+
+    public async Task<T> ExecutarEmTransacaoAsync<T>(
+        Func<CancellationToken, Task<T>> operacao,
+        CancellationToken cancellationToken = default)
+    {
+        if (Database.CurrentTransaction is not null)
+            return await operacao(cancellationToken);
+
+        await using var transacao = await Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var resultado = await operacao(cancellationToken);
+            await transacao.CommitAsync(cancellationToken);
+            return resultado;
+        }
+        catch
+        {
+            await transacao.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
 }

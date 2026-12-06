@@ -266,6 +266,223 @@ public class FluxosSegurancaEConcorrenciaTests(OlharPresenteWebAppFactory factor
         }
     }
 
+    [Fact]
+    public async Task ToleranciasAntesEDepois_DevemControlarCheckInReaberturaEEncerramentoAutomaticoNoPostgreSql()
+    {
+        var (admin, tokenAdmin) = await CriarUsuarioNoBancoAsync(EnumPerfilUsuario.Administrador);
+        var (participante, tokenParticipante) = await CriarUsuarioNoBancoAsync(EnumPerfilUsuario.Participante);
+        Guid? eventoId = null;
+
+        try
+        {
+            using var clientAdmin = factory.CreateClient();
+            clientAdmin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenAdmin);
+
+            using var clientParticipante = factory.CreateClient();
+            clientParticipante.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenParticipante);
+
+            var agora = DateTime.UtcNow;
+
+            // 1. Cria evento começando daqui a 30 min com Tol. Antes = 10 min (janela ainda NÃO abriu)
+            var respCriar = await clientAdmin.PostAsJsonAsync("/api/eventos", new CriarEventoAulaRequest(
+                "Evento Tolerancias IT",
+                "Teste E2E de Tol. Antes e Tol. Depois",
+                "Auditório IT",
+                agora.AddMinutes(30),
+                agora.AddMinutes(90),
+                ToleranciaMinutosAntes: 10,
+                ToleranciaMinutosDepois: 5,
+                CapacidadeMaxima: 10,
+                Apresentador: "Prof. IT"));
+            Assert.Equal(HttpStatusCode.Created, respCriar.StatusCode);
+            var evento = await respCriar.Content.ReadFromJsonAsync<EventoAulaResponse>();
+            Assert.NotNull(evento);
+            eventoId = evento!.Id;
+            Assert.Equal(10, evento.ToleranciaMinutosAntes);
+            Assert.Equal(5, evento.ToleranciaMinutosDepois);
+
+            // Inscreve participante e abre portaria
+            var respInscrever = await clientParticipante.PostAsync($"/api/eventos/{eventoId}/inscrever", null);
+            Assert.Equal(HttpStatusCode.OK, respInscrever.StatusCode);
+
+            var respIniciar = await clientAdmin.PatchAsync($"/api/eventos/{eventoId}/iniciar", null);
+            Assert.Equal(HttpStatusCode.NoContent, respIniciar.StatusCode);
+
+            // 2. Check-in antes da Tol. Antes deve ser bloqueado (422)
+            var respCheckInCedo = await clientAdmin.PostAsJsonAsync(
+                $"/api/eventos/{eventoId}/check-in/manual",
+                new CheckInFallbackManualRequest(participante.Documento));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, respCheckInCedo.StatusCode);
+            using (var docErroCedo = await System.Text.Json.JsonDocument.ParseAsync(await respCheckInCedo.Content.ReadAsStreamAsync()))
+            {
+                var erroCedo = docErroCedo.RootElement.GetProperty("erro").GetString() ?? string.Empty;
+                Assert.Contains("ainda não foi liberado", erroCedo, StringComparison.OrdinalIgnoreCase);
+            }
+
+            // 3. Amplia Tol. Antes para 40 min -> agora está dentro da janela -> check-in deve funcionar!
+            var respAtualizarAntes = await clientAdmin.PutAsJsonAsync($"/api/eventos/{eventoId}", new AtualizarEventoAulaRequest(
+                "Evento Tolerancias IT",
+                "Teste E2E de Tol. Antes e Tol. Depois",
+                "Auditório IT",
+                agora.AddMinutes(30),
+                agora.AddMinutes(90),
+                ToleranciaMinutosAntes: 40,
+                ToleranciaMinutosDepois: 10,
+                CapacidadeMaxima: 10,
+                Apresentador: "Prof. IT"));
+            Assert.Equal(HttpStatusCode.OK, respAtualizarAntes.StatusCode);
+
+            var respCheckInOk = await clientAdmin.PostAsJsonAsync(
+                $"/api/eventos/{eventoId}/check-in/manual",
+                new CheckInFallbackManualRequest(participante.Documento));
+            Assert.Equal(HttpStatusCode.OK, respCheckInOk.StatusCode);
+
+            // 4. Ajusta término para 2 min atrás com Tol. Depois = 10 min -> encerrar e reabrir dentro do prazo deve funcionar
+            var respAtualizarDepois = await clientAdmin.PutAsJsonAsync($"/api/eventos/{eventoId}", new AtualizarEventoAulaRequest(
+                "Evento Tolerancias IT",
+                "Teste E2E de Tol. Antes e Tol. Depois",
+                "Auditório IT",
+                agora.AddMinutes(-60),
+                agora.AddMinutes(-2),
+                ToleranciaMinutosAntes: 15,
+                ToleranciaMinutosDepois: 10,
+                CapacidadeMaxima: 10,
+                Apresentador: "Prof. IT"));
+            Assert.Equal(HttpStatusCode.OK, respAtualizarDepois.StatusCode);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await clientAdmin.PatchAsync($"/api/eventos/{eventoId}/encerrar", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await clientAdmin.PatchAsync($"/api/eventos/{eventoId}/reabrir", null)).StatusCode);
+
+            // 5. Reduz Tol. Depois para 0 min (já expirou há 2 min) -> listagem deve encerrar automaticamente no banco
+            var respExpirar = await clientAdmin.PutAsJsonAsync($"/api/eventos/{eventoId}", new AtualizarEventoAulaRequest(
+                "Evento Tolerancias IT",
+                "Teste E2E de Tol. Antes e Tol. Depois",
+                "Auditório IT",
+                agora.AddMinutes(-60),
+                agora.AddMinutes(-2),
+                ToleranciaMinutosAntes: 15,
+                ToleranciaMinutosDepois: 0,
+                CapacidadeMaxima: 10,
+                Apresentador: "Prof. IT"));
+            Assert.Equal(HttpStatusCode.OK, respExpirar.StatusCode);
+
+            var respListaAdmin = await clientAdmin.GetAsync("/api/eventos/gerenciar");
+            Assert.Equal(HttpStatusCode.OK, respListaAdmin.StatusCode);
+            var listaAdmin = await respListaAdmin.Content.ReadFromJsonAsync<List<EventoAulaResponse>>();
+            var eventoListado = listaAdmin!.First(e => e.Id == eventoId);
+            Assert.Equal(EnumStatusEvento.Encerrado, eventoListado.Status);
+
+            var respListaAbertos = await clientParticipante.GetAsync("/api/eventos");
+            var listaAbertos = await respListaAbertos.Content.ReadFromJsonAsync<List<EventoAulaResponse>>();
+            Assert.DoesNotContain(listaAbertos!, e => e.Id == eventoId);
+
+            var respReabrirExpirado = await clientAdmin.PatchAsync($"/api/eventos/{eventoId}/reabrir", null);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, respReabrirExpirado.StatusCode);
+        }
+        finally
+        {
+            await LimparDadosTesteAsync(
+                usuarioIds: [admin.Id, participante.Id],
+                eventoIds: eventoId.HasValue ? [eventoId.Value] : []);
+        }
+    }
+
+    [Fact]
+    public async Task Vagas_SeisInscricoesSimultaneasParaDuasVagas_DeveBloquearExcessoEValidarReducaoNaEdicao()
+    {
+        var (admin, tokenAdmin) = await CriarUsuarioNoBancoAsync(EnumPerfilUsuario.Administrador);
+        var participantes = new List<(Usuario Usuario, string Token)>();
+        for (var i = 0; i < 6; i++)
+        {
+            participantes.Add(await CriarUsuarioNoBancoAsync(EnumPerfilUsuario.Participante));
+        }
+
+        Guid? eventoId = null;
+        try
+        {
+            using var clientAdmin = factory.CreateClient();
+            clientAdmin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenAdmin);
+
+            var agora = DateTime.UtcNow;
+            var respCriar = await clientAdmin.PostAsJsonAsync("/api/eventos", new CriarEventoAulaRequest(
+                "Evento Vagas IT",
+                "Teste E2E de capacidade máxima",
+                "Sala Vagas",
+                agora.AddHours(1),
+                agora.AddHours(3),
+                ToleranciaMinutosAntes: 15,
+                ToleranciaMinutosDepois: 30,
+                CapacidadeMaxima: 2,
+                Apresentador: "Prof. Vagas"));
+            Assert.Equal(HttpStatusCode.Created, respCriar.StatusCode);
+            var evento = await respCriar.Content.ReadFromJsonAsync<EventoAulaResponse>();
+            eventoId = evento!.Id;
+
+            // 6 participantes tentam se inscrever ao mesmo tempo para 2 vagas
+            var tarefas = participantes.Select(async p =>
+            {
+                using var client = factory.CreateClient();
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", p.Token);
+                var resp = await client.PostAsync($"/api/eventos/{eventoId}/inscrever", null);
+                return (p.Usuario.Id, p.Token, resp.StatusCode);
+            });
+
+            var resultados = await Task.WhenAll(tarefas);
+            var vencedores = resultados.Where(r => r.StatusCode == HttpStatusCode.OK).ToList();
+            var bloqueados = resultados.Where(r => r.StatusCode == HttpStatusCode.UnprocessableEntity).ToList();
+
+            Assert.Equal(2, vencedores.Count);
+            Assert.Equal(4, bloqueados.Count);
+
+            // Tentar reduzir vagas para 1 com 2 confirmados deve falhar (422)
+            var respReduzirInvalido = await clientAdmin.PutAsJsonAsync($"/api/eventos/{eventoId}", new AtualizarEventoAulaRequest(
+                "Evento Vagas IT",
+                "Teste E2E de capacidade máxima",
+                "Sala Vagas",
+                agora.AddHours(1),
+                agora.AddHours(3),
+                ToleranciaMinutosAntes: 15,
+                ToleranciaMinutosDepois: 30,
+                CapacidadeMaxima: 1,
+                Apresentador: "Prof. Vagas"));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, respReduzirInvalido.StatusCode);
+
+            // Um vencedor desfaz a inscrição -> agora reduzir vagas para 1 deve funcionar (200)
+            using (var clientVencedor = factory.CreateClient())
+            {
+                clientVencedor.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", vencedores[0].Token);
+                var respCancelar = await clientVencedor.DeleteAsync($"/api/eventos/{eventoId}/inscrever");
+                Assert.Equal(HttpStatusCode.OK, respCancelar.StatusCode);
+            }
+
+            var respReduzirValido = await clientAdmin.PutAsJsonAsync($"/api/eventos/{eventoId}", new AtualizarEventoAulaRequest(
+                "Evento Vagas IT",
+                "Teste E2E de capacidade máxima",
+                "Sala Vagas",
+                agora.AddHours(1),
+                agora.AddHours(3),
+                ToleranciaMinutosAntes: 15,
+                ToleranciaMinutosDepois: 30,
+                CapacidadeMaxima: 1,
+                Apresentador: "Prof. Vagas"));
+            Assert.Equal(HttpStatusCode.OK, respReduzirValido.StatusCode);
+
+            // Com 1/1 vaga ocupada, outro participante não consegue se inscrever
+            using (var clientBloqueado = factory.CreateClient())
+            {
+                clientBloqueado.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bloqueados[0].Token);
+                var respLotado = await clientBloqueado.PostAsync($"/api/eventos/{eventoId}/inscrever", null);
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, respLotado.StatusCode);
+            }
+        }
+        finally
+        {
+            await LimparDadosTesteAsync(
+                usuarioIds: [admin.Id, .. participantes.Select(p => p.Usuario.Id)],
+                eventoIds: eventoId.HasValue ? [eventoId.Value] : []);
+        }
+    }
+
     private async Task<(Usuario Usuario, string Token)> CriarUsuarioNoBancoAsync(EnumPerfilUsuario perfil)
     {
         using var scope = factory.Services.CreateScope();

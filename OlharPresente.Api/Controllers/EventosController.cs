@@ -23,9 +23,13 @@ public class EventosController : ControllerBase
         CancellationToken cancellationToken)
     {
         var usuarioId = User.ObterUsuarioId();
+        var agoraUtc = DateTime.UtcNow;
+        await eventoRepositorio.EncerrarExpiradosAsync(agoraUtc, cancellationToken);
         var eventos = await eventoRepositorio.ListarAbertosAsync(cancellationToken);
 
-        var resposta = eventos.Select(e =>
+        var resposta = eventos
+            .Where(e => !e.PrazoValidacaoExpirado(agoraUtc))
+            .Select(e =>
         {
             var confirmadas = e.Inscricoes.Where(i => i.Status == EnumStatusInscricao.Confirmada).ToList();
             var minhaInscricao = confirmadas.FirstOrDefault(i => i.UsuarioId == usuarioId);
@@ -56,6 +60,7 @@ public class EventosController : ControllerBase
         [FromServices] IEventoAulaRepositorio eventoRepositorio,
         CancellationToken cancellationToken)
     {
+        await eventoRepositorio.EncerrarExpiradosAsync(DateTime.UtcNow, cancellationToken);
         var eventos = await eventoRepositorio.ListarTodosAsync(cancellationToken);
 
         var resposta = eventos.Select(e => new EventoAulaResponse(
@@ -155,7 +160,7 @@ public class EventosController : ControllerBase
         var evento = await eventoRepositorio.ObterPorIdAsync(eventoId, cancellationToken)
             ?? throw new RegraNegocioException("Evento não encontrado.");
 
-        evento.IniciarEvento();
+        evento.IniciarEvento(DateTime.UtcNow);
         await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
         return NoContent();
     }

@@ -115,6 +115,7 @@ builder.Services.AddScoped<RealizarCheckInFacialUseCase>();
 builder.Services.AddScoped<RealizarCheckInManualUseCase>();
 
 builder.Services.AddHostedService<LimpezaBiometriaExpiradaWorker>();
+builder.Services.AddHostedService<EncerramentoEventosExpiradosWorker>();
 
 // SignalR e Notificador
 builder.Services.AddSignalR();
