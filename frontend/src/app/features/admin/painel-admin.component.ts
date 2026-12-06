@@ -265,6 +265,14 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                         <button type="button" class="btn-reabrir" (click)="reabrirEvento(ev)">
                           Reabrir
                         </button>
+                      } @else if (ev.status === EnumStatusEvento.Encerrado) {
+                        <button
+                          type="button"
+                          class="btn-reabrir"
+                          title="Reabrir evento manualmente por tempo determinado após o término do prazo"
+                          (click)="selecionarEvento(ev)">
+                          Reabrir +Tempo
+                        </button>
                       }
                     </div>
                   </div>
@@ -466,10 +474,42 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                       Reabrir Portaria
                     </button>
                   } @else {
-                    <span>
-                      Evento <strong>encerrado</strong> (prazo de validação de presença expirado).
-                      Você pode baixar o <strong>Relatório PDF</strong> final ou, se desejar, excluir permanentemente os dados deste evento.
-                    </span>
+                    <div class="reabertura-temporaria">
+                      <span>
+                        Evento <strong>encerrado</strong> (prazo original de inscrição e check-in expirado).
+                        Você pode <strong>reabrir manualmente por tempo determinado</strong>, baixar o <strong>Relatório PDF</strong> ou excluir os dados.
+                      </span>
+                      <div class="controles-reabertura">
+                        <div class="grupo-ajuste" role="group" aria-label="Opções rápidas de tempo de reabertura">
+                          @for (min of opcoesMinutosReabertura; track min) {
+                            <button
+                              type="button"
+                              [class.ativo]="minutosReaberturaTemporaria() === min"
+                              (click)="definirMinutosReabertura(min)">
+                              {{ min }} min
+                            </button>
+                          }
+                        </div>
+                        <label class="campo-minutos">
+                          <input
+                            type="number"
+                            min="1"
+                            max="1440"
+                            step="1"
+                            aria-label="Tempo adicional em minutos para reabertura"
+                            [value]="minutosReaberturaTemporaria()"
+                            (input)="aoAlterarMinutosReabertura($event)" />
+                          <span>min</span>
+                        </label>
+                        <button
+                          type="button"
+                          class="btn-reabrir"
+                          [disabled]="reabrindoTemporariamente() || !minutosReaberturaValido()"
+                          (click)="reabrirEventoTemporariamente(evento)">
+                          {{ reabrindoTemporariamente() ? 'Reabrindo...' : 'Reabrir por ' + minutosReaberturaTemporaria() + ' min' }}
+                        </button>
+                      </div>
+                    </div>
                   }
                 </div>
               } @else if (evento.status !== EnumStatusEvento.EmAndamento) {
@@ -718,6 +758,9 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   readonly salvandoEvento = signal(false);
   readonly excluindoEvento = signal(false);
   readonly gerandoPdf = signal(false);
+  readonly reabrindoTemporariamente = signal(false);
+  readonly minutosReaberturaTemporaria = signal<number>(30);
+  readonly opcoesMinutosReabertura = [15, 30, 60, 120];
   readonly cameraTotemAtiva = signal(false);
   readonly validandoRosto = signal(false);
   readonly ultimoResultadoCheckIn = signal<CheckInResponse | null>(null);
@@ -1199,8 +1242,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   }
 
   obterFimJanela(evento: EventoAulaResponse): Date {
-    const fimMs = new Date(evento.dataHoraFim).getTime();
-    return new Date(fimMs + (evento.toleranciaMinutosDepois ?? 0) * 60_000);
+    return new Date(this.obterFimJanelaMs(evento));
   }
 
   janelaAindaNaoAbriu(evento: EventoAulaResponse): boolean {
@@ -1218,14 +1260,29 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   }
 
   tempoRestanteJanela(evento: EventoAulaResponse): string {
-    const fimMs = this.obterFimJanela(evento).getTime();
+    const fimMs = this.obterFimJanelaMs(evento);
     return this.formatarDuracaoMs(Math.max(0, fimMs - this.agoraMs()));
   }
 
-  private prazoEventoExpiradoEm(evento: EventoAulaResponse, referenciaMs: number): boolean {
+  private obterFimJanelaMs(evento: EventoAulaResponse): number {
     const fimMs = new Date(evento.dataHoraFim).getTime();
-    if (Number.isNaN(fimMs)) return false;
-    const limiteMs = fimMs + (evento.toleranciaMinutosDepois ?? 0) * 60_000;
+    const limitePadraoMs = Number.isNaN(fimMs)
+      ? NaN
+      : fimMs + (evento.toleranciaMinutosDepois ?? 0) * 60_000;
+    const limiteReaberturaMs = evento.dataHoraLimiteReabertura
+      ? new Date(evento.dataHoraLimiteReabertura).getTime()
+      : NaN;
+
+    if (!Number.isNaN(limiteReaberturaMs) && (Number.isNaN(limitePadraoMs) || limiteReaberturaMs > limitePadraoMs)) {
+      return limiteReaberturaMs;
+    }
+
+    return limitePadraoMs;
+  }
+
+  private prazoEventoExpiradoEm(evento: EventoAulaResponse, referenciaMs: number): boolean {
+    const limiteMs = this.obterFimJanelaMs(evento);
+    if (Number.isNaN(limiteMs)) return false;
     return referenciaMs > limiteMs;
   }
 
@@ -1250,6 +1307,51 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
         }
       },
       error: (err) => this.mensagemErro.set(err.error?.erro ?? 'Erro ao reabrir evento.')
+    });
+  }
+
+  definirMinutosReabertura(minutos: number): void {
+    this.minutosReaberturaTemporaria.set(minutos);
+  }
+
+  aoAlterarMinutosReabertura(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const valor = Number.parseInt(input.value, 10);
+    this.minutosReaberturaTemporaria.set(Number.isNaN(valor) ? 0 : valor);
+  }
+
+  minutosReaberturaValido(): boolean {
+    const min = this.minutosReaberturaTemporaria();
+    return Number.isInteger(min) && min >= 1 && min <= 1440;
+  }
+
+  reabrirEventoTemporariamente(evento: EventoAulaResponse): void {
+    if (!this.minutosReaberturaValido() || this.reabrindoTemporariamente()) return;
+
+    const minutos = this.minutosReaberturaTemporaria();
+    this.reabrindoTemporariamente.set(true);
+    this.mensagemErro.set(null);
+    this.mensagemSucesso.set(null);
+
+    this.eventosService.reabrirTemporariamente(evento.id, minutos).subscribe({
+      next: (atualizado) => {
+        this.reabrindoTemporariamente.set(false);
+        localStorage.setItem(`olhar_presente_totem_atualizado_${atualizado.id}`, String(Date.now()));
+        if (this.eventoSelecionado()?.id === atualizado.id) {
+          this.eventoSelecionado.set(atualizado);
+        }
+        const limite = this.obterFimJanela(atualizado);
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const horaLimite = `${pad(limite.getHours())}:${pad(limite.getMinutes())}`;
+        this.mensagemSucesso.set(
+          `Evento reaberto manualmente por ${minutos} min (até ${horaLimite}). Inscrições e check-in liberados temporariamente.`
+        );
+        this.carregarEventos();
+      },
+      error: (err) => {
+        this.reabrindoTemporariamente.set(false);
+        this.mensagemErro.set(err.error?.erro ?? 'Erro ao reabrir evento temporariamente.');
+      }
     });
   }
 

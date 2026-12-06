@@ -153,6 +153,11 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                       <span class="badge-vagas">
                         {{ evento.totalInscritos }} / {{ evento.capacidadeMaxima }} inscritos
                       </span>
+                      @if (evento.dataHoraLimiteReabertura) {
+                        <span class="badge-vagas">
+                          Reaberto até {{ evento.dataHoraLimiteReabertura | date: 'dd/MM HH:mm' }}
+                        </span>
+                      }
                       @if (evento.presencaRegistrada) {
                         <span class="tag-presente">Presença confirmada</span>
                       } @else if (evento.usuarioInscrito) {

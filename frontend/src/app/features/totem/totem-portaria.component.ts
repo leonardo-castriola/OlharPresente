@@ -794,9 +794,20 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
       this.horarioAberturaCheckIn.set(null);
     }
 
-    if (!Number.isNaN(fimMs)) {
-      this.limiteEncerramentoMs = fimMs + (ev.toleranciaMinutosDepois ?? 0) * 60_000;
-      this.horarioFechamentoCheckIn.set(new Date(this.limiteEncerramentoMs));
+    const limitePadraoMs = !Number.isNaN(fimMs)
+      ? fimMs + (ev.toleranciaMinutosDepois ?? 0) * 60_000
+      : null;
+    const limiteReaberturaMs = ev.dataHoraLimiteReabertura
+      ? new Date(ev.dataHoraLimiteReabertura).getTime()
+      : NaN;
+    const limiteEfetivoMs =
+      !Number.isNaN(limiteReaberturaMs) && (limitePadraoMs === null || limiteReaberturaMs > limitePadraoMs)
+        ? limiteReaberturaMs
+        : limitePadraoMs;
+
+    if (limiteEfetivoMs !== null) {
+      this.limiteEncerramentoMs = limiteEfetivoMs;
+      this.horarioFechamentoCheckIn.set(new Date(limiteEfetivoMs));
     } else {
       this.limiteEncerramentoMs = null;
       this.horarioFechamentoCheckIn.set(null);

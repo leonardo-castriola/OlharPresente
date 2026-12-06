@@ -45,6 +45,13 @@ export class EventosService {
     return this.http.patch<void>(`${this.baseUrl}/${eventoId}/reabrir`, {});
   }
 
+  reabrirTemporariamente(eventoId: string, minutosAdicionais: number) {
+    return this.http.patch<EventoAulaResponse>(
+      `${this.baseUrl}/${eventoId}/reabrir-temporariamente`,
+      { minutosAdicionais }
+    );
+  }
+
   inscrever(eventoId: string) {
     return this.http.post<{ inscricaoId: string; mensagem: string }>(
       `${this.baseUrl}/${eventoId}/inscrever`,
