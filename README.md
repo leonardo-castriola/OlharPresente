@@ -1,5 +1,14 @@
 # OlharPresente
 
+![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?logo=dotnet&logoColor=white)
+![Language C#](https://img.shields.io/badge/Language-C%23-239120)
+![Frontend Angular 22](https://img.shields.io/badge/Frontend-Angular%2022-DD0031?logo=angular&logoColor=white)
+![Vision FastAPI](https://img.shields.io/badge/Vision-Python%20%2F%20FastAPI-009688?logo=fastapi&logoColor=white)
+![Database PostgreSQL + pgvector](https://img.shields.io/badge/Database-PostgreSQL%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white)
+![Realtime SignalR](https://img.shields.io/badge/Realtime-SignalR-512BD4)
+![Containers Docker Compose](https://img.shields.io/badge/Containers-Docker%20Compose-2496ED?logo=docker&logoColor=white)
+![Tests xUnit + Vitest + pytest](https://img.shields.io/badge/Tests-xUnit%20%2B%20Vitest%20%2B%20pytest-512BD4)
+
 Sistema de controle de presença em eventos e aulas por meio de **reconhecimento facial** (com suporte a **fallback manual** e conformidade com consentimento **LGPD**), estruturado com backend em **.NET 11** (**DDD** + **Arquitetura em Camadas**), microserviço de visão computacional em **Python / FastAPI / InsightFace (`buffalo_s`)**, persistência vetorial em **PostgreSQL + `pgvector`** e frontend web em **Angular 22**.
 
 ---
