@@ -139,4 +139,86 @@ describe('PortalParticipanteComponent', () => {
     expect(component.consentimentoLgpd).toBe(false);
     expect(component.feedbackGlobal()?.tipo).toBe('sucesso');
   });
+
+  it('valida o comportamento visual (concluído/pronto) das 3 etapas: 1. Ativar câmera, 2. Aceitar termo LGPD e 3. Capturar e salvar', async () => {
+    const fakeStream = { getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue(fakeStream) }
+    });
+
+    const fixture = TestBed.createComponent(PortalParticipanteComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const obterPassos = () =>
+      Array.from(fixture.nativeElement.querySelectorAll('.passos-biometria li')) as HTMLLIElement[];
+
+    // Estado inicial: nenhuma etapa concluída nem pronta
+    let [passo1, passo2, passo3] = obterPassos();
+    expect(passo1.classList.contains('concluido')).toBe(false);
+    expect(passo2.classList.contains('concluido')).toBe(false);
+    expect(passo3.classList.contains('concluido')).toBe(false);
+    expect(passo3.classList.contains('pronto')).toBe(false);
+
+    // Etapa 1: Ativar câmera -> passo 1 fica verde (concluido)
+    await component.iniciarCamera();
+    fixture.detectChanges();
+    [passo1, passo2, passo3] = obterPassos();
+    expect(passo1.classList.contains('concluido')).toBe(true);
+    expect(passo2.classList.contains('concluido')).toBe(false);
+    expect(passo3.classList.contains('pronto')).toBe(false);
+    expect(passo3.classList.contains('concluido')).toBe(false);
+
+    // Etapa 2: Aceitar termo LGPD -> passos 1 e 2 ficam verdes; passo 3 fica pronto (azul)
+    component.consentimentoLgpd = true;
+    fixture.detectChanges();
+    [passo1, passo2, passo3] = obterPassos();
+    expect(passo1.classList.contains('concluido')).toBe(true);
+    expect(passo2.classList.contains('concluido')).toBe(true);
+    expect(passo3.classList.contains('pronto')).toBe(true);
+    expect(passo3.classList.contains('concluido')).toBe(false);
+
+    // Mock do canvas para disparar captura
+    const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
+    vi.spyOn(canvas, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(canvas, 'toBlob').mockImplementation((cb) => cb(new Blob(['jpg'], { type: 'image/jpeg' })));
+
+    // Etapa 3 com erro na API -> passo 3 NÃO fica verde
+    biometriaServiceMock.cadastrarBiometria.mockReturnValueOnce(
+      throwError(() => ({ error: { erro: 'Nenhum rosto detectado.' } }))
+    );
+    component.capturarEEnviarBiometria();
+    fixture.detectChanges();
+    [passo1, passo2, passo3] = obterPassos();
+    expect(component.biometriaSalva()).toBe(false);
+    expect(passo3.classList.contains('concluido')).toBe(false);
+    expect(passo3.classList.contains('pronto')).toBe(true);
+
+    // Etapa 3 com sucesso na API -> câmera desliga, e TODOS os 3 passos ficam verdes (concluido)
+    biometriaServiceMock.cadastrarBiometria.mockReturnValueOnce(
+      of({
+        mensagem: 'Biometria facial cadastrada com sucesso. A imagem original foi descartada.',
+        confiancaDeteccao: 0.797
+      })
+    );
+    component.capturarEEnviarBiometria();
+    fixture.detectChanges();
+    [passo1, passo2, passo3] = obterPassos();
+    expect(component.cameraAtiva()).toBe(false);
+    expect(component.biometriaSalva()).toBe(true);
+    expect(passo1.classList.contains('concluido')).toBe(true);
+    expect(passo2.classList.contains('concluido')).toBe(true);
+    expect(passo3.classList.contains('concluido')).toBe(true);
+    expect(passo3.classList.contains('pronto')).toBe(false);
+
+    // Revogar biometria -> limpa os 3 passos
+    component.revogarBiometria();
+    fixture.detectChanges();
+    [passo1, passo2, passo3] = obterPassos();
+    expect(component.biometriaSalva()).toBe(false);
+    expect(passo1.classList.contains('concluido')).toBe(false);
+    expect(passo2.classList.contains('concluido')).toBe(false);
+    expect(passo3.classList.contains('concluido')).toBe(false);
+  });
 });
