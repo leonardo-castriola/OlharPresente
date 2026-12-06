@@ -62,9 +62,13 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
           </p>
 
           <ol class="passos-biometria" aria-label="Etapas para cadastrar biometria">
-            <li [class.concluido]="cameraAtiva()">1. Ativar câmera</li>
-            <li [class.concluido]="consentimentoLgpd">2. Aceitar termo LGPD</li>
-            <li [class.pronto]="cameraAtiva() && consentimentoLgpd">3. Capturar e salvar</li>
+            <li [class.concluido]="cameraAtiva() || biometriaSalva()">1. Ativar câmera</li>
+            <li [class.concluido]="consentimentoLgpd || biometriaSalva()">2. Aceitar termo LGPD</li>
+            <li
+              [class.concluido]="biometriaSalva()"
+              [class.pronto]="!biometriaSalva() && cameraAtiva() && consentimentoLgpd">
+              3. Capturar e salvar
+            </li>
           </ol>
 
           <div class="area-camera">
@@ -292,6 +296,7 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
   private mediaStream: MediaStream | null = null;
 
   readonly cameraAtiva = signal(false);
+  readonly biometriaSalva = signal(false);
   readonly processandoBiometria = signal(false);
   readonly carregandoEventos = signal(false);
   readonly processandoEventoId = signal<string | null>(null);
@@ -299,7 +304,18 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
   readonly termoLgpd = signal<TermoConsentimentoBiometriaResponse | null>(null);
   readonly feedbackGlobal = signal<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
 
-  consentimentoLgpd = false;
+  private readonly consentimentoLgpdSignal = signal(false);
+
+  get consentimentoLgpd(): boolean {
+    return this.consentimentoLgpdSignal();
+  }
+
+  set consentimentoLgpd(valor: boolean) {
+    this.consentimentoLgpdSignal.set(valor);
+    if (!valor) {
+      this.biometriaSalva.set(false);
+    }
+  }
 
   ngOnInit(): void {
     this.carregarTermoLgpd();
@@ -339,6 +355,7 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
       const video = this.videoRef()?.nativeElement;
       if (video) {
         video.srcObject = this.mediaStream;
+        this.biometriaSalva.set(false);
         this.cameraAtiva.set(true);
       }
     } catch {
@@ -371,6 +388,7 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
         this.biometriaService.cadastrarBiometria(this.consentimentoLgpd, blob).subscribe({
           next: (res) => {
             this.processandoBiometria.set(false);
+            this.biometriaSalva.set(true);
             this.feedbackGlobal.set({
               tipo: 'sucesso',
               texto: `${res.mensagem} (Confiança de detecção: ${(res.confiancaDeteccao * 100).toFixed(1)}%)`
@@ -379,6 +397,7 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
           },
           error: (err) => {
             this.processandoBiometria.set(false);
+            this.biometriaSalva.set(false);
             this.feedbackGlobal.set({
               tipo: 'erro',
               texto: err.error?.erro ?? 'Falha ao processar biometria facial.'
@@ -398,6 +417,7 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
     this.biometriaService.revogarBiometria().subscribe({
       next: () => {
         this.processandoBiometria.set(false);
+        this.biometriaSalva.set(false);
         this.consentimentoLgpd = false;
         this.feedbackGlobal.set({
           tipo: 'sucesso',
