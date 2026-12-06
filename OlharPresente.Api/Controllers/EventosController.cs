@@ -48,7 +48,8 @@ public class EventosController : ControllerBase
                 e.ToleranciaMinutosDepois,
                 e.Apresentador,
                 UsuarioInscrito: minhaInscricao is not null,
-                PresencaRegistrada: minhaInscricao?.RegistroPresenca is not null);
+                PresencaRegistrada: minhaInscricao?.RegistroPresenca is not null,
+                DataHoraLimiteReabertura: e.DataHoraLimiteReabertura);
         }).ToList();
 
         return Ok(resposta);
@@ -75,7 +76,8 @@ public class EventosController : ControllerBase
             e.Status,
             e.ToleranciaMinutosAntes,
             e.ToleranciaMinutosDepois,
-            e.Apresentador)).ToList();
+            e.Apresentador,
+            DataHoraLimiteReabertura: e.DataHoraLimiteReabertura)).ToList();
 
         return Ok(resposta);
     }
@@ -129,7 +131,8 @@ public class EventosController : ControllerBase
             evento.Status,
             evento.ToleranciaMinutosAntes,
             evento.ToleranciaMinutosDepois,
-            evento.Apresentador));
+            evento.Apresentador,
+            DataHoraLimiteReabertura: evento.DataHoraLimiteReabertura));
     }
 
     [HttpDelete("{eventoId:guid}")]
@@ -195,6 +198,37 @@ public class EventosController : ControllerBase
         evento.ReabrirEvento(DateTime.UtcNow);
         await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
         return NoContent();
+    }
+
+    [HttpPatch("{eventoId:guid}/reabrir-temporariamente")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<ActionResult<EventoAulaResponse>> ReabrirTemporariamente(
+        Guid eventoId,
+        [FromBody] ReabrirEventoTemporariamenteRequest request,
+        [FromServices] IEventoAulaRepositorio eventoRepositorio,
+        [FromServices] IUnitOfWork unitOfWork,
+        CancellationToken cancellationToken)
+    {
+        var evento = await eventoRepositorio.ObterComInscricoesAsync(eventoId, cancellationToken)
+            ?? throw new RegraNegocioException("Evento não encontrado.");
+
+        evento.ReabrirPorTempoDeterminado(DateTime.UtcNow, request.MinutosAdicionais);
+        await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+
+        return Ok(new EventoAulaResponse(
+            evento.Id,
+            evento.Titulo,
+            evento.Descricao,
+            evento.Local,
+            evento.DataHoraInicio,
+            evento.DataHoraFim,
+            evento.CapacidadeMaxima,
+            evento.Inscricoes.Count(i => i.Status == EnumStatusInscricao.Confirmada),
+            evento.Status,
+            evento.ToleranciaMinutosAntes,
+            evento.ToleranciaMinutosDepois,
+            evento.Apresentador,
+            DataHoraLimiteReabertura: evento.DataHoraLimiteReabertura));
     }
 
     [HttpPost("{eventoId:guid}/inscrever")]

@@ -483,6 +483,113 @@ public class FluxosSegurancaEConcorrenciaTests(OlharPresenteWebAppFactory factor
         }
     }
 
+    [Fact]
+    public async Task ReaberturaTemporariaManual_AposExpiracao_DeveLiberarInscricaoCheckInEReencerrarAoExpirarNoPostgreSql()
+    {
+        var (admin, tokenAdmin) = await CriarUsuarioNoBancoAsync(EnumPerfilUsuario.Administrador);
+        var (participante1, tokenParticipante1) = await CriarUsuarioNoBancoAsync(EnumPerfilUsuario.Participante);
+        var (participante2, tokenParticipante2) = await CriarUsuarioNoBancoAsync(EnumPerfilUsuario.Participante);
+        Guid? eventoId = null;
+
+        try
+        {
+            using var clientAdmin = factory.CreateClient();
+            clientAdmin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenAdmin);
+
+            using var clientPart1 = factory.CreateClient();
+            clientPart1.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenParticipante1);
+
+            using var clientPart2 = factory.CreateClient();
+            clientPart2.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenParticipante2);
+
+            var agora = DateTime.UtcNow;
+            var fimOriginal = agora.AddMinutes(-30);
+
+            // 1. Cria evento já expirado (terminou há 30 min com Tol. Depois = 5 min)
+            var respCriar = await clientAdmin.PostAsJsonAsync("/api/eventos", new CriarEventoAulaRequest(
+                "Evento Reabertura Manual IT",
+                "Teste E2E de reabertura manual por tempo determinado",
+                "Auditório Central",
+                agora.AddHours(-2),
+                fimOriginal,
+                ToleranciaMinutosAntes: 15,
+                ToleranciaMinutosDepois: 5,
+                CapacidadeMaxima: 10,
+                Apresentador: "Prof. Reabertura"));
+            Assert.Equal(HttpStatusCode.Created, respCriar.StatusCode);
+            var criado = await respCriar.Content.ReadFromJsonAsync<EventoAulaResponse>();
+            eventoId = criado!.Id;
+
+            // Listagem encerra automaticamente o evento expirado
+            var listaInicial = await clientAdmin.GetFromJsonAsync<List<EventoAulaResponse>>("/api/eventos/gerenciar");
+            Assert.Equal(EnumStatusEvento.Encerrado, listaInicial!.First(e => e.Id == eventoId).Status);
+
+            // Participante não pode se inscrever nem reabrir (403)
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await clientPart1.PostAsync($"/api/eventos/{eventoId}/inscrever", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await clientPart1.PatchAsJsonAsync(
+                $"/api/eventos/{eventoId}/reabrir-temporariamente",
+                new ReabrirEventoTemporariamenteRequest(30))).StatusCode);
+
+            // Reabertura padrão falha porque o prazo expirou; minutos inválidos retornam 422
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await clientAdmin.PatchAsync($"/api/eventos/{eventoId}/reabrir", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await clientAdmin.PatchAsJsonAsync(
+                $"/api/eventos/{eventoId}/reabrir-temporariamente",
+                new ReabrirEventoTemporariamenteRequest(0))).StatusCode);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await clientAdmin.PatchAsJsonAsync(
+                $"/api/eventos/{eventoId}/reabrir-temporariamente",
+                new ReabrirEventoTemporariamenteRequest(1441))).StatusCode);
+
+            // 2. Admin reabre manualmente por 20 minutos
+            var respReabrirTemp = await clientAdmin.PatchAsJsonAsync(
+                $"/api/eventos/{eventoId}/reabrir-temporariamente",
+                new ReabrirEventoTemporariamenteRequest(20));
+            Assert.Equal(HttpStatusCode.OK, respReabrirTemp.StatusCode);
+
+            var reaberto = await respReabrirTemp.Content.ReadFromJsonAsync<EventoAulaResponse>();
+            Assert.NotNull(reaberto);
+            Assert.Equal(EnumStatusEvento.EmAndamento, reaberto!.Status);
+            Assert.NotNull(reaberto.DataHoraLimiteReabertura);
+            Assert.True(reaberto.DataHoraLimiteReabertura!.Value > DateTime.UtcNow.AddMinutes(18));
+            // Preserva o horário original de término (tolerando arredondamento de microssegundos do PostgreSQL)
+            Assert.True((criado.DataHoraFim - reaberto.DataHoraFim).Duration() < TimeSpan.FromMilliseconds(1));
+
+            // 3. Durante a reabertura temporária, o evento volta para o Portal, aceita inscrição e check-in
+            var abertos = await clientPart1.GetFromJsonAsync<List<EventoAulaResponse>>("/api/eventos");
+            Assert.Contains(abertos!, e => e.Id == eventoId && e.DataHoraLimiteReabertura is not null);
+
+            Assert.Equal(HttpStatusCode.OK, (await clientPart1.PostAsync($"/api/eventos/{eventoId}/inscrever", null)).StatusCode);
+
+            var respCheckIn = await clientAdmin.PostAsJsonAsync(
+                $"/api/eventos/{eventoId}/check-in/manual",
+                new CheckInFallbackManualRequest(participante1.Documento));
+            Assert.Equal(HttpStatusCode.OK, respCheckIn.StatusCode);
+
+            // 4. Quando o prazo temporário vence, o evento volta automaticamente para Encerrado e bloqueia novas inscrições
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<OlharPresenteDbContext>();
+                var prazoVencido = DateTime.UtcNow.AddMinutes(-1);
+                await db.EventosAulas
+                    .Where(e => e.Id == eventoId.Value)
+                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.DataHoraLimiteReabertura, prazoVencido));
+            }
+
+            var listaAposVencer = await clientAdmin.GetFromJsonAsync<List<EventoAulaResponse>>("/api/eventos/gerenciar");
+            Assert.Equal(EnumStatusEvento.Encerrado, listaAposVencer!.First(e => e.Id == eventoId).Status);
+
+            var abertosAposVencer = await clientPart2.GetFromJsonAsync<List<EventoAulaResponse>>("/api/eventos");
+            Assert.DoesNotContain(abertosAposVencer!, e => e.Id == eventoId);
+
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await clientPart2.PostAsync($"/api/eventos/{eventoId}/inscrever", null)).StatusCode);
+        }
+        finally
+        {
+            await LimparDadosTesteAsync(
+                usuarioIds: [admin.Id, participante1.Id, participante2.Id],
+                eventoIds: eventoId.HasValue ? [eventoId.Value] : []);
+        }
+    }
+
     private async Task<(Usuario Usuario, string Token)> CriarUsuarioNoBancoAsync(EnumPerfilUsuario perfil)
     {
         using var scope = factory.Services.CreateScope();

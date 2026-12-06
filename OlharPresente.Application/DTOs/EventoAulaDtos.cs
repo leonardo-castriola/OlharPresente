@@ -24,6 +24,8 @@ public record AtualizarEventoAulaRequest(
     int CapacidadeMaxima,
     string Apresentador = "");
 
+public record ReabrirEventoTemporariamenteRequest(int MinutosAdicionais);
+
 public record EventoAulaResponse(
     Guid Id,
     string Titulo,
@@ -38,7 +40,8 @@ public record EventoAulaResponse(
     int ToleranciaMinutosDepois = 30,
     string Apresentador = "",
     bool UsuarioInscrito = false,
-    bool PresencaRegistrada = false);
+    bool PresencaRegistrada = false,
+    DateTime? DataHoraLimiteReabertura = null);
 
 public record InscritoPresencaDto(
     Guid InscricaoId,
