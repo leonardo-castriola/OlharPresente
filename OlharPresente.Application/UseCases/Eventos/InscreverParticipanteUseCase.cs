@@ -31,6 +31,13 @@ public class InscreverParticipanteUseCase(
         if (totalInscritos >= evento.CapacidadeMaxima)
             throw new RegraNegocioException("Capacidade máxima de vagas atingida.");
 
+        if (inscricaoExistente is not null)
+        {
+            inscricaoExistente.Reativar();
+            await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+            return inscricaoExistente.Id;
+        }
+
         var novaInscricao = new Inscricao(eventoAulaId, usuarioId);
         await inscricaoRepositorio.AdicionarAsync(novaInscricao, cancellationToken);
         await unitOfWork.SalvarAlteracoesAsync(cancellationToken);

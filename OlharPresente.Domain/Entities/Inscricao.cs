@@ -33,4 +33,10 @@ public class Inscricao
 
         Status = EnumStatusInscricao.Cancelada;
     }
+
+    public void Reativar()
+    {
+        Status = EnumStatusInscricao.Confirmada;
+        DataInscricao = DateTime.UtcNow;
+    }
 }

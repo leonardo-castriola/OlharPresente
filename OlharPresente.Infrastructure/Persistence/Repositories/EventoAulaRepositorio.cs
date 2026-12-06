@@ -22,6 +22,7 @@ public class EventoAulaRepositorio(OlharPresenteDbContext context) : IEventoAula
     public async Task<IReadOnlyList<EventoAula>> ListarAbertosAsync(CancellationToken cancellationToken = default)
         => await context.EventosAulas
             .Include(e => e.Inscricoes)
+                .ThenInclude(i => i.RegistroPresenca)
             .Where(e => e.Status == EnumStatusEvento.Agendado || e.Status == EnumStatusEvento.EmAndamento)
             .OrderBy(e => e.DataHoraInicio)
             .ToListAsync(cancellationToken);
