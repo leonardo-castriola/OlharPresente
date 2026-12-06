@@ -590,6 +590,101 @@ public class FluxosSegurancaEConcorrenciaTests(OlharPresenteWebAppFactory factor
         }
     }
 
+    [Fact]
+    public async Task Login_Health_Presencas_RelatorioPdf_E_ExclusaoEvento_DevemFuncionarDePontaAPontaNoPostgreSql()
+    {
+        var (admin, tokenAdmin) = await CriarUsuarioNoBancoAsync(EnumPerfilUsuario.Administrador);
+        var (participanteAtivo, tokenAtivo) = await CriarUsuarioNoBancoAsync(EnumPerfilUsuario.Participante);
+        var (participanteCancelado, tokenCancelado) = await CriarUsuarioNoBancoAsync(EnumPerfilUsuario.Participante);
+        Guid? eventoId = null;
+
+        try
+        {
+            using var clientPublico = factory.CreateClient();
+
+            // 1. Healthchecks
+            Assert.Equal(HttpStatusCode.OK, (await clientPublico.GetAsync("/health/live")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await clientPublico.GetAsync("/health")).StatusCode);
+
+            // 2. Login válido e inválido
+            var respLoginOk = await clientPublico.PostAsJsonAsync(
+                "/api/autenticacao/login",
+                new LoginRequest(admin.Email, "SenhaSegura123!"));
+            Assert.Equal(HttpStatusCode.OK, respLoginOk.StatusCode);
+            var authLogin = await respLoginOk.Content.ReadFromJsonAsync<AuthResponse>();
+            Assert.NotNull(authLogin);
+            Assert.False(string.IsNullOrWhiteSpace(authLogin!.Token));
+
+            var respLoginInvalido = await clientPublico.PostAsJsonAsync(
+                "/api/autenticacao/login",
+                new LoginRequest(admin.Email, "SenhaIncorreta!"));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, respLoginInvalido.StatusCode);
+
+            using var clientAdmin = factory.CreateClient();
+            clientAdmin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenAdmin);
+            using var clientAtivo = factory.CreateClient();
+            clientAtivo.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenAtivo);
+            using var clientCancelado = factory.CreateClient();
+            clientCancelado.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenCancelado);
+
+            // 3. Cria evento ativo, inscreve 2 participantes e 1 desfaz inscrição
+            var agora = DateTime.UtcNow;
+            var respCriar = await clientAdmin.PostAsJsonAsync("/api/eventos", new CriarEventoAulaRequest(
+                "Evento PDF e Exclusão IT",
+                "Validação ponta a ponta de relatório PDF, presenças e exclusão",
+                "Auditório 01",
+                agora.AddMinutes(-10),
+                agora.AddHours(2),
+                15,
+                30,
+                40,
+                "Prof. Relatório"));
+            Assert.Equal(HttpStatusCode.Created, respCriar.StatusCode);
+            eventoId = (await respCriar.Content.ReadFromJsonAsync<EventoAulaResponse>())!.Id;
+
+            Assert.Equal(HttpStatusCode.OK, (await clientAtivo.PostAsync($"/api/eventos/{eventoId}/inscrever", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await clientCancelado.PostAsync($"/api/eventos/{eventoId}/inscrever", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await clientCancelado.DeleteAsync($"/api/eventos/{eventoId}/inscrever")).StatusCode);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await clientAdmin.PatchAsync($"/api/eventos/{eventoId}/iniciar", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await clientAdmin.PostAsJsonAsync(
+                $"/api/eventos/{eventoId}/check-in/manual",
+                new CheckInFallbackManualRequest(participanteAtivo.Documento))).StatusCode);
+
+            // 4. Consulta de presenças deve listar somente a inscrição confirmada
+            var presencas = await clientAdmin.GetFromJsonAsync<List<InscritoPresencaDto>>($"/api/eventos/{eventoId}/presencas");
+            Assert.NotNull(presencas);
+            Assert.Single(presencas!);
+            Assert.Equal(participanteAtivo.Id, presencas[0].UsuarioId);
+            Assert.True(presencas[0].Presente);
+            Assert.Equal("ManualFallback", presencas[0].MetodoCheckIn);
+
+            // 5. Geração de relatório PDF real (cabeçalho %PDF-)
+            var respPdf = await clientAdmin.GetAsync($"/api/eventos/{eventoId}/relatorio-pdf");
+            Assert.Equal(HttpStatusCode.OK, respPdf.StatusCode);
+            Assert.Equal("application/pdf", respPdf.Content.Headers.ContentType?.MediaType);
+            var pdfBytes = await respPdf.Content.ReadAsByteArrayAsync();
+            Assert.True(pdfBytes.Length > 500);
+            Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdfBytes, 0, 5));
+
+            // 6. Exclusão bloqueada enquanto aberto (422) e liberada após encerrar (204)
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await clientAdmin.DeleteAsync($"/api/eventos/{eventoId}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await clientAdmin.PatchAsync($"/api/eventos/{eventoId}/encerrar", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await clientAdmin.DeleteAsync($"/api/eventos/{eventoId}")).StatusCode);
+
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<OlharPresenteDbContext>();
+            Assert.False(await db.EventosAulas.AnyAsync(e => e.Id == eventoId.Value));
+            eventoId = null;
+        }
+        finally
+        {
+            await LimparDadosTesteAsync(
+                usuarioIds: [admin.Id, participanteAtivo.Id, participanteCancelado.Id],
+                eventoIds: eventoId.HasValue ? [eventoId.Value] : []);
+        }
+    }
+
     private async Task<(Usuario Usuario, string Token)> CriarUsuarioNoBancoAsync(EnumPerfilUsuario perfil)
     {
         using var scope = factory.Services.CreateScope();
