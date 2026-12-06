@@ -11,7 +11,8 @@ import {
 } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { EventosService } from '../../core/services/eventos.service';
 import { CheckInService } from '../../core/services/checkin.service';
 import { PresencaSignalRService } from '../../core/services/presenca-signalr.service';
@@ -40,12 +41,16 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
         <div class="totem-card estado-central card-expirado" role="alert">
           <h2>Tempo Limite de Validação Encerrado</h2>
           <p>
-            O prazo configurado para validação de presença deste evento expirou.
-            Esta janela será fechada automaticamente.
+            O prazo configurado para validação de presença deste evento expirou e a portaria foi encerrada automaticamente.
           </p>
-          <button type="button" class="btn-secundario btn-touch-md" (click)="fecharJanela()">
-            Fechar Janela Agora
-          </button>
+          <div class="acoes-expirado">
+            <button type="button" class="btn-secundario btn-touch-md" (click)="fecharJanela()">
+              Fechar Janela Agora
+            </button>
+            <button type="button" class="btn-primario btn-touch-md" (click)="voltarAoPainelAdmin()">
+              Voltar ao Painel Admin
+            </button>
+          </div>
         </div>
       } @else if (evento(); as ev) {
         <div class="layout-totem" [class.modo-autoatendimento]="ehAutoatendimento()">
@@ -88,6 +93,9 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                   @if (ev.apresentador) {
                     • Palestrante: <strong>{{ ev.apresentador }}</strong>
                   }
+                  @if (horarioAberturaCheckIn() && horarioFechamentoCheckIn()) {
+                    • Check-in: {{ horarioAberturaCheckIn() | date: 'HH:mm' }} às {{ horarioFechamentoCheckIn() | date: 'HH:mm' }}
+                  }
                 </p>
               </div>
 
@@ -105,7 +113,11 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
                     </button>
                   }
                 </div>
-                @if (tempoRestanteTexto()) {
+                @if (aguardandoAbertura() && tempoParaAberturaTexto()) {
+                  <span class="badge-tempo alerta">
+                    Abre em {{ tempoParaAberturaTexto() }}
+                  </span>
+                } @else if (tempoRestanteTexto()) {
                   <span class="badge-tempo" [class.alerta]="ultimosMinutos()">
                     Encerra em {{ tempoRestanteTexto() }}
                   </span>
@@ -129,6 +141,17 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
             @if (ev.status !== EnumStatusEvento.EmAndamento) {
               <div class="totem-card aviso-totem" role="status">
                 A portaria deste evento não está aberta no momento (status atual: <strong>{{ obterNomeStatus(ev.status) }}</strong>).
+              </div>
+            } @else if (aguardandoAbertura()) {
+              <div class="totem-card estado-central aviso-totem" role="status" aria-live="polite">
+                <h2>Check-in ainda não liberado</h2>
+                <p>
+                  A janela de validação de presença abre em <strong>{{ tempoParaAberturaTexto() }}</strong>
+                  @if (horarioAberturaCheckIn(); as abertura) {
+                    (a partir de <strong>{{ abertura | date: 'dd/MM/yyyy HH:mm' }}</strong> — tolerância de {{ ev.toleranciaMinutosAntes }} min antes do início).
+                  }
+                </p>
+                <p class="meta-espera">Esta tela será liberada automaticamente assim que a janela iniciar.</p>
               </div>
             } @else {
               <section class="totem-card">
@@ -352,6 +375,8 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
     .badge-tempo.alerta { background: #fef3c7; color: var(--cor-aviso-texto); border-color: #f59e0b; }
     .totem-card { background: var(--totem-card-bg); border: 1px solid var(--totem-card-borda); border-radius: var(--raio-lg); padding: 1.35rem; color: var(--totem-texto); box-shadow: var(--sombra-card); }
     .estado-central { text-align: center; padding: 2.5rem 1.5rem; }
+    .acoes-expirado { display: flex; justify-content: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 1rem; }
+    .meta-espera { margin-top: 0.5rem; font-size: 0.9rem; color: var(--totem-texto-suave); }
     .card-expirado { border-color: var(--cor-erro-borda); background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
     .aviso-totem { border-color: var(--cor-info-borda); }
     .grade-totem { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.35rem; align-items: start; }
@@ -394,6 +419,7 @@ import { CheckInResponse } from '../../core/models/biometria-checkin.model';
 })
 export class TotemPortariaComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly eventosService = inject(EventosService);
   private readonly checkInService = inject(CheckInService);
   readonly signalRService = inject(PresencaSignalRService);
@@ -404,7 +430,9 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   private timerVerificacao: ReturnType<typeof setInterval> | null = null;
   private timerRearme: ReturnType<typeof setTimeout> | null = null;
   private timerCooldown: ReturnType<typeof setTimeout> | null = null;
+  private inicioPermitidoMs: number | null = null;
   private limiteEncerramentoMs: number | null = null;
+  private encerrandoAutomaticamente = false;
   private eventoIdAtual: string | null = null;
 
   protected readonly EnumStatusEvento = EnumStatusEvento;
@@ -417,6 +445,10 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   readonly emCooldown = signal(false);
   readonly ultimoResultadoCheckIn = signal<CheckInResponse | null>(null);
   readonly mensagemErro = signal<string | null>(null);
+  readonly aguardandoAbertura = signal(false);
+  readonly tempoParaAberturaTexto = signal<string>('');
+  readonly horarioAberturaCheckIn = signal<Date | null>(null);
+  readonly horarioFechamentoCheckIn = signal<Date | null>(null);
   readonly prazoExpirado = signal(false);
   readonly tempoRestanteTexto = signal<string>('');
   readonly ultimosMinutos = signal(false);
@@ -448,6 +480,8 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     } else if (ev.key === this.chaveModoStorage(this.eventoIdAtual)) {
       this.modoOperacao.set(ev.newValue === 'autoatendimento' ? 'autoatendimento' : 'atendente');
       this.mostrarFallbackManual.set(false);
+    } else if (ev.key === this.chaveEventoAtualizadoStorage(this.eventoIdAtual)) {
+      this.recarregarDadosEvento(this.eventoIdAtual);
     }
   };
 
@@ -485,10 +519,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
           return;
         }
 
-        const fimMs = new Date(encontrado.dataHoraFim).getTime();
-        if (!Number.isNaN(fimMs)) {
-          this.limiteEncerramentoMs = fimMs + (encontrado.toleranciaMinutosDepois ?? 0) * 60_000;
-        }
+        this.atualizarLimitesJanela(encontrado);
 
         if (this.verificarSeExpirou()) {
           await this.encerrarPorExpiracao();
@@ -672,6 +703,10 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     window.close();
   }
 
+  voltarAoPainelAdmin(): void {
+    void this.router.navigate(['/admin']);
+  }
+
   private agendarCooldownERearme(): void {
     this.cancelarTimersFeedback();
     this.emCooldown.set(true);
@@ -727,6 +762,47 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     return `olhar_presente_totem_modo_${eventoId}`;
   }
 
+  private chaveEventoAtualizadoStorage(eventoId: string): string {
+    return `olhar_presente_totem_atualizado_${eventoId}`;
+  }
+
+  private recarregarDadosEvento(eventoId: string): void {
+    this.eventosService.listarTodosAdmin().subscribe({
+      next: async (lista) => {
+        const encontrado = lista.find((e) => e.id === eventoId) ?? null;
+        if (!encontrado) return;
+        this.evento.set(encontrado);
+        this.atualizarLimitesJanela(encontrado);
+        if (this.verificarSeExpirou()) {
+          await this.encerrarPorExpiracao();
+        } else {
+          this.atualizarContador();
+        }
+      }
+    });
+  }
+
+  private atualizarLimitesJanela(ev: EventoAulaResponse): void {
+    const inicioMs = new Date(ev.dataHoraInicio).getTime();
+    const fimMs = new Date(ev.dataHoraFim).getTime();
+
+    if (!Number.isNaN(inicioMs)) {
+      this.inicioPermitidoMs = inicioMs - (ev.toleranciaMinutosAntes ?? 0) * 60_000;
+      this.horarioAberturaCheckIn.set(new Date(this.inicioPermitidoMs));
+    } else {
+      this.inicioPermitidoMs = null;
+      this.horarioAberturaCheckIn.set(null);
+    }
+
+    if (!Number.isNaN(fimMs)) {
+      this.limiteEncerramentoMs = fimMs + (ev.toleranciaMinutosDepois ?? 0) * 60_000;
+      this.horarioFechamentoCheckIn.set(new Date(this.limiteEncerramentoMs));
+    } else {
+      this.limiteEncerramentoMs = null;
+      this.horarioFechamentoCheckIn.set(null);
+    }
+  }
+
   private carregarConfiguracoesStorage(eventoId: string): void {
     this.imagemBannerUrl.set(localStorage.getItem(this.chaveImagemStorage(eventoId)));
     const ajuste = localStorage.getItem(this.chaveAjusteStorage(eventoId));
@@ -780,27 +856,56 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   }
 
   private atualizarContador(): void {
+    const agoraMs = Date.now();
+
+    if (this.inicioPermitidoMs !== null && agoraMs < this.inicioPermitidoMs) {
+      this.aguardandoAbertura.set(true);
+      this.tempoParaAberturaTexto.set(this.formatarDuracaoMs(this.inicioPermitidoMs - agoraMs));
+      this.tempoRestanteTexto.set('');
+      this.ultimosMinutos.set(false);
+      return;
+    }
+
+    this.aguardandoAbertura.set(false);
+    this.tempoParaAberturaTexto.set('');
+
     if (this.limiteEncerramentoMs === null) return;
-    const restanteMs = Math.max(0, this.limiteEncerramentoMs - Date.now());
-    const totalSegundos = Math.floor(restanteMs / 1000);
+    const restanteMs = Math.max(0, this.limiteEncerramentoMs - agoraMs);
+    this.tempoRestanteTexto.set(this.formatarDuracaoMs(restanteMs));
+    this.ultimosMinutos.set(restanteMs <= 5 * 60_000);
+  }
+
+  private formatarDuracaoMs(duracaoMs: number): string {
+    const totalSegundos = Math.max(0, Math.floor(duracaoMs / 1000));
     const horas = Math.floor(totalSegundos / 3600);
     const minutos = Math.floor((totalSegundos % 3600) / 60);
     const segundos = totalSegundos % 60;
     const pad = (n: number) => String(n).padStart(2, '0');
-
-    this.tempoRestanteTexto.set(`${pad(horas)}:${pad(minutos)}:${pad(segundos)}`);
-    this.ultimosMinutos.set(restanteMs <= 5 * 60_000);
+    return `${pad(horas)}:${pad(minutos)}:${pad(segundos)}`;
   }
 
   private async encerrarPorExpiracao(): Promise<void> {
+    if (this.encerrandoAutomaticamente) return;
+    this.encerrandoAutomaticamente = true;
+
     this.pararMonitoramentoPrazo();
     this.cancelarTimersFeedback();
     this.desligarCameraTotem();
+    this.aguardandoAbertura.set(false);
     this.prazoExpirado.set(true);
     this.tempoRestanteTexto.set('00:00:00');
 
     const atual = this.evento();
     if (atual) {
+      if (atual.status === EnumStatusEvento.Agendado || atual.status === EnumStatusEvento.EmAndamento) {
+        try {
+          await firstValueFrom(this.eventosService.encerrar(atual.id));
+          this.evento.set({ ...atual, status: EnumStatusEvento.Encerrado });
+        } catch {
+          // Evento pode já ter sido encerrado no servidor
+        }
+      }
+
       try {
         await this.signalRService.sairEDesconectar(atual.id);
       } catch {
