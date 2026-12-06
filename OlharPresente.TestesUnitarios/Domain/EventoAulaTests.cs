@@ -156,4 +156,57 @@ public class EventoAulaTests
         Assert.Equal(inicioUtcEsperado, evento.DataHoraInicio);
         Assert.Equal(fimUtcEsperado, evento.DataHoraFim);
     }
+
+    [Fact]
+    public void ReabrirPorTempoDeterminado_QuandoEventoEncerradoAposPrazo_DeveReabrirEstenderJanelaEPreservarDataFimOriginal()
+    {
+        var inicio = new DateTime(2026, 12, 21, 10, 0, 0, DateTimeKind.Utc);
+        var fim = new DateTime(2026, 12, 21, 12, 0, 0, DateTimeKind.Utc);
+        var evento = CriarEventoPadrao(inicio, fim, toleranciaDepois: 10);
+        evento.IniciarEvento(inicio);
+        evento.EncerrarEvento();
+
+        var agoraAposPrazo = fim.AddHours(2);
+        Assert.True(evento.PrazoValidacaoExpirado(agoraAposPrazo));
+
+        evento.ReabrirPorTempoDeterminado(agoraAposPrazo, minutosAdicionais: 30);
+
+        Assert.Equal(EnumStatusEvento.EmAndamento, evento.Status);
+        Assert.Equal(fim, evento.DataHoraFim);
+        Assert.Equal(agoraAposPrazo.AddMinutes(30), evento.DataHoraLimiteReabertura);
+        Assert.False(evento.PrazoValidacaoExpirado(agoraAposPrazo.AddMinutes(29)));
+        Assert.Null(Record.Exception(() => evento.ValidarJanelaCheckIn(agoraAposPrazo.AddMinutes(29))));
+
+        Assert.True(evento.PrazoValidacaoExpirado(agoraAposPrazo.AddMinutes(31)));
+        var ex = Assert.Throws<RegraNegocioException>(() => evento.ValidarJanelaCheckIn(agoraAposPrazo.AddMinutes(31)));
+        Assert.Contains("reabertura temporária", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-15)]
+    [InlineData(1441)]
+    public void ReabrirPorTempoDeterminado_QuandoMinutosForaDoIntervalo_DeveLancarRegraNegocioException(int minutos)
+    {
+        var inicio = new DateTime(2026, 12, 21, 10, 0, 0, DateTimeKind.Utc);
+        var fim = new DateTime(2026, 12, 21, 12, 0, 0, DateTimeKind.Utc);
+        var evento = CriarEventoPadrao(inicio, fim, toleranciaDepois: 10);
+        evento.EncerrarEvento();
+
+        var ex = Assert.Throws<RegraNegocioException>(() =>
+            evento.ReabrirPorTempoDeterminado(fim.AddHours(1), minutos));
+        Assert.Contains("1 e 1440", ex.Message);
+    }
+
+    [Fact]
+    public void ReabrirPorTempoDeterminado_QuandoEventoNaoEstaEncerrado_DeveLancarRegraNegocioException()
+    {
+        var inicio = DateTime.UtcNow.AddHours(1);
+        var evento = CriarEventoPadrao(inicio, inicio.AddHours(2));
+
+        Assert.Throws<RegraNegocioException>(() => evento.ReabrirPorTempoDeterminado(DateTime.UtcNow, 30));
+
+        evento.IniciarEvento(DateTime.UtcNow);
+        Assert.Throws<RegraNegocioException>(() => evento.ReabrirPorTempoDeterminado(DateTime.UtcNow, 30));
+    }
 }

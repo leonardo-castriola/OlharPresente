@@ -9,6 +9,8 @@ public class EventoAula
     public const int TamanhoMaximoLocal = 150;
     public const int TamanhoMaximoDescricao = 1000;
     public const int TamanhoMaximoApresentador = 150;
+    public const int MinutosMinimosReaberturaTemporaria = 1;
+    public const int MinutosMaximosReaberturaTemporaria = 1440;
 
     public Guid Id { get; private set; }
     public Guid OrganizadorId { get; private set; }
@@ -22,6 +24,7 @@ public class EventoAula
     public int ToleranciaMinutosDepois { get; private set; }
     public int CapacidadeMaxima { get; private set; }
     public EnumStatusEvento Status { get; private set; }
+    public DateTime? DataHoraLimiteReabertura { get; private set; }
 
     private readonly List<Inscricao> _inscricoes = [];
     public IReadOnlyCollection<Inscricao> Inscricoes => _inscricoes.AsReadOnly();
@@ -144,7 +147,14 @@ public class EventoAula
 
     public DateTime ObterInicioJanelaCheckInUtc() => DataHoraInicio.AddMinutes(-ToleranciaMinutosAntes);
 
-    public DateTime ObterFimJanelaCheckInUtc() => DataHoraFim.AddMinutes(ToleranciaMinutosDepois);
+    public DateTime ObterFimJanelaCheckInUtc()
+    {
+        var limitePadrao = DataHoraFim.AddMinutes(ToleranciaMinutosDepois);
+        if (DataHoraLimiteReabertura.HasValue && DataHoraLimiteReabertura.Value > limitePadrao)
+            return DataHoraLimiteReabertura.Value;
+
+        return limitePadrao;
+    }
 
     public bool JanelaCheckInAindaNaoAbriu(DateTime agoraUtc)
         => NormalizarUtc(agoraUtc) < ObterInicioJanelaCheckInUtc();
@@ -192,6 +202,23 @@ public class EventoAula
         Status = EnumStatusEvento.EmAndamento;
     }
 
+    public void ReabrirPorTempoDeterminado(DateTime agoraUtc, int minutosAdicionais)
+    {
+        if (Status != EnumStatusEvento.Encerrado)
+            throw new RegraNegocioException("Apenas eventos encerrados podem ser reabertos.");
+
+        if (minutosAdicionais < MinutosMinimosReaberturaTemporaria || minutosAdicionais > MinutosMaximosReaberturaTemporaria)
+            throw new RegraNegocioException(
+                $"Informe um tempo de reabertura entre {MinutosMinimosReaberturaTemporaria} e {MinutosMaximosReaberturaTemporaria} minutos.");
+
+        var referenciaUtc = NormalizarUtc(agoraUtc);
+        var novoLimite = referenciaUtc.AddMinutes(minutosAdicionais);
+        var limiteAtual = ObterFimJanelaCheckInUtc();
+
+        DataHoraLimiteReabertura = novoLimite > limiteAtual ? novoLimite : limiteAtual;
+        Status = EnumStatusEvento.EmAndamento;
+    }
+
     public void ValidarExclusao()
     {
         if (Status != EnumStatusEvento.Encerrado)
@@ -212,8 +239,14 @@ public class EventoAula
                 $"Fora da janela de horário permitida: o check-in ainda não foi liberado (abre {ToleranciaMinutosAntes} min antes do início do evento).");
 
         if (referenciaUtc > fimPermitido)
+        {
+            if (DataHoraLimiteReabertura.HasValue && DataHoraLimiteReabertura.Value >= fimPermitido)
+                throw new RegraNegocioException(
+                    "Fora da janela de horário permitida: o prazo estendido de reabertura temporária já encerrou.");
+
             throw new RegraNegocioException(
                 $"Fora da janela de horário permitida: o prazo limite para registro de presença já encerrou (tolerância de {ToleranciaMinutosDepois} min após o término).");
+        }
     }
 
     private static DateTime NormalizarUtc(DateTime valor) => valor.Kind switch

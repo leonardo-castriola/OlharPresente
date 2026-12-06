@@ -17,7 +17,7 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205231448_AdicionarAuditoriaAlteracaoPerfil";
+    public override string LastMigrationId => "20261206125602_AdicionarReaberturaTemporariaEvento";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -193,6 +193,10 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("DataHoraInicio")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("data_hora_inicio");
+
+                b.Property<DateTime?>("DataHoraLimiteReabertura")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("data_hora_limite_reabertura");
 
                 b.Property<string>("Descricao")
                     .IsRequired()

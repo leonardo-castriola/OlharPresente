@@ -42,7 +42,8 @@ public class EventoAulaRepositorio(OlharPresenteDbContext context) : IEventoAula
     {
         var candidatos = await context.EventosAulas
             .Where(e => (e.Status == EnumStatusEvento.Agendado || e.Status == EnumStatusEvento.EmAndamento)
-                        && e.DataHoraFim <= agoraUtc)
+                        && e.DataHoraFim <= agoraUtc
+                        && (e.DataHoraLimiteReabertura == null || e.DataHoraLimiteReabertura <= agoraUtc))
             .ToListAsync(cancellationToken);
 
         var encerrados = 0;

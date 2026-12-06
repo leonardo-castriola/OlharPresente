@@ -23,6 +23,7 @@ public class EventoAulaConfiguration : IEntityTypeConfiguration<EventoAula>
         builder.Property(e => e.ToleranciaMinutosDepois).HasColumnName("tolerancia_depois").IsRequired();
         builder.Property(e => e.CapacidadeMaxima).HasColumnName("capacidade_maxima").IsRequired();
         builder.Property(e => e.Status).HasColumnName("status").IsRequired();
+        builder.Property(e => e.DataHoraLimiteReabertura).HasColumnName("data_hora_limite_reabertura");
 
         builder.HasIndex(e => new { e.Status, e.DataHoraInicio });
     }
