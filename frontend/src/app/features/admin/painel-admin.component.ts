@@ -145,24 +145,58 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                   <input type="datetime-local" formControlName="dataHoraFim" />
                 </label>
               </div>
+              @if (terminoAntesDoInicio()) {
+                <span class="aviso-limite">A data/hora de término deve ser posterior ao início.</span>
+              }
 
               <div class="linha-tripla">
                 <label>
                   Tol. Antes (min)
-                  <input type="number" formControlName="toleranciaMinutosAntes" />
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    formControlName="toleranciaMinutosAntes"
+                    [class.campo-invalido]="formEvento.controls.toleranciaMinutosAntes.invalid" />
                 </label>
                 <label>
                   Tol. Depois (min)
-                  <input type="number" formControlName="toleranciaMinutosDepois" />
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    formControlName="toleranciaMinutosDepois"
+                    [class.campo-invalido]="formEvento.controls.toleranciaMinutosDepois.invalid" />
                 </label>
                 <label>
                   Vagas
-                  <input type="number" formControlName="capacidadeMaxima" />
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    formControlName="capacidadeMaxima"
+                    [class.campo-invalido]="formEvento.controls.capacidadeMaxima.invalid || vagasAbaixoDosInscritos()" />
                 </label>
               </div>
+              @if (formEvento.controls.toleranciaMinutosAntes.invalid || formEvento.controls.toleranciaMinutosDepois.invalid) {
+                <span class="aviso-limite">As tolerâncias devem ser números iguais ou maiores que zero.</span>
+              }
+              @if (formEvento.controls.capacidadeMaxima.invalid) {
+                <span class="aviso-limite">Informe pelo menos 1 vaga para o evento.</span>
+              } @else if (vagasAbaixoDosInscritos()) {
+                <span class="aviso-limite">
+                  As vagas não podem ser menores que o total de inscritos confirmados ({{ eventoEmEdicao()?.totalInscritos }}).
+                </span>
+              }
+              @if (resumoJanelaFormulario(); as resumoJanela) {
+                <p class="meta">{{ resumoJanela }}</p>
+              }
 
               <div class="acoes-formulario">
-                <button type="submit" class="btn-primario" [disabled]="formEvento.invalid || salvandoEvento()">
+                <button
+                  type="submit"
+                  class="btn-primario"
+                  [disabled]="formEvento.invalid || terminoAntesDoInicio() || vagasAbaixoDosInscritos() || salvandoEvento()">
                   @if (eventoEmEdicaoId()) {
                     {{ salvandoEvento() ? 'Salvando...' : 'Salvar Alterações' }}
                   } @else {
@@ -197,10 +231,14 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                     <div>
                       <strong>{{ ev.titulo }}</strong>
                       <p class="meta">
-                        {{ ev.dataHoraInicio | date: 'dd/MM HH:mm' }} • {{ ev.local }}
+                        {{ ev.dataHoraInicio | date: 'dd/MM HH:mm' }} às {{ ev.dataHoraFim | date: 'HH:mm' }} • {{ ev.local }}
                         @if (ev.apresentador) {
                           • {{ ev.apresentador }}
                         }
+                      </p>
+                      <p class="meta">
+                        {{ ev.totalInscritos }} / {{ ev.capacidadeMaxima }} vagas •
+                        Tol. -{{ ev.toleranciaMinutosAntes }}/+{{ ev.toleranciaMinutosDepois }} min
                       </p>
                       <span class="status-badge" [attr.data-status]="ev.status">
                         {{ obterNomeStatus(ev.status) }}
@@ -209,7 +247,12 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
 
                     <div class="acoes-status" (click)="$event.stopPropagation()">
                       @if (ev.status === EnumStatusEvento.Agendado) {
-                        <button type="button" class="btn-iniciar" (click)="iniciarEvento(ev)">
+                        <button
+                          type="button"
+                          class="btn-iniciar"
+                          [disabled]="prazoEventoExpirado(ev)"
+                          [title]="prazoEventoExpirado(ev) ? 'Prazo limite de validação deste evento já expirou' : 'Abrir portaria para check-in'"
+                          (click)="iniciarEvento(ev)">
                           Abrir Portaria
                         </button>
                       }
@@ -241,6 +284,14 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                   @if (evento.apresentador) {
                     <p class="meta">Apresentador / Palestrante: <strong>{{ evento.apresentador }}</strong></p>
                   }
+                  <p class="meta">
+                    Vagas: <strong>{{ evento.totalInscritos }} / {{ evento.capacidadeMaxima }}</strong> •
+                    Janela de check-in:
+                    <strong>{{ obterInicioJanela(evento) | date: 'dd/MM HH:mm' }}</strong>
+                    até
+                    <strong>{{ obterFimJanela(evento) | date: 'dd/MM HH:mm' }}</strong>
+                    (Tol. -{{ evento.toleranciaMinutosAntes }}/+{{ evento.toleranciaMinutosDepois }} min)
+                  </p>
                   <span class="signalr-status" [class.online]="signalRService.conectado()">
                     {{ signalRService.conectado() ? '● Tempo Real Conectado' : '○ Desconectado' }}
                   </span>
@@ -249,8 +300,8 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                   <button
                     type="button"
                     class="btn-totem"
-                    [disabled]="evento.status !== EnumStatusEvento.EmAndamento"
-                    [title]="evento.status !== EnumStatusEvento.EmAndamento ? 'Abra a portaria para iniciar o totem independente' : 'Abrir totem de portaria em nova janela'"
+                    [disabled]="evento.status !== EnumStatusEvento.EmAndamento || prazoEventoExpirado(evento)"
+                    [title]="evento.status !== EnumStatusEvento.EmAndamento ? 'Abra a portaria para iniciar o totem independente' : (prazoEventoExpirado(evento) ? 'Prazo limite de validação encerrado' : 'Abrir totem de portaria em nova janela')"
                     (click)="abrirJanelaTotem(evento)">
                     Abrir Totem
                   </button>
@@ -425,7 +476,24 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                 <div class="aviso-portaria">
                   Clique em <strong>Abrir Portaria</strong> neste evento para liberar o check-in facial e manual.
                 </div>
+              } @else if (prazoEventoExpirado(evento)) {
+                <div class="aviso-portaria">
+                  O prazo limite para validação de presença deste evento já expirou (tolerância de {{ evento.toleranciaMinutosDepois }} min após o término). O evento está sendo encerrado automaticamente.
+                </div>
               } @else {
+                @if (janelaAindaNaoAbriu(evento)) {
+                  <div class="aviso-portaria" style="margin-bottom: 1rem;">
+                    <strong>Check-in ainda não liberado.</strong>
+                    A janela abre em <strong>{{ tempoParaAbertura(evento) }}</strong>
+                    (a partir de {{ obterInicioJanela(evento) | date: 'dd/MM/yyyy HH:mm' }} — {{ evento.toleranciaMinutosAntes }} min antes do início).
+                  </div>
+                } @else {
+                  <div class="aviso-portaria" style="margin-bottom: 1rem;">
+                    <strong>Janela de check-in aberta.</strong>
+                    Encerra em <strong>{{ tempoRestanteJanela(evento) }}</strong>
+                    (limite às {{ obterFimJanela(evento) | date: 'dd/MM/yyyy HH:mm' }}).
+                  </div>
+                }
                 <div class="grade-totem">
                   <!-- CÂMERA DO TOTEM -->
                   <div class="box-camera">
@@ -443,7 +511,7 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                         <button
                           type="button"
                           class="btn-capturar"
-                          [disabled]="validandoRosto()"
+                          [disabled]="validandoRosto() || janelaAindaNaoAbriu(evento)"
                           (click)="capturarEValidarRosto()">
                           {{ validandoRosto() ? 'Identificando...' : 'Validar Rosto Agora' }}
                         </button>
@@ -487,7 +555,7 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                         <button
                           type="button"
                           class="btn-secundario"
-                          [disabled]="!documentoFallback.trim()"
+                          [disabled]="!documentoFallback.trim() || janelaAindaNaoAbriu(evento)"
                           (click)="executarFallbackManual()">
                           Confirmar
                         </button>
@@ -637,11 +705,15 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   private readonly videoRef = viewChild<ElementRef<HTMLVideoElement>>('videoTotem');
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvasTotem');
   private mediaStream: MediaStream | null = null;
+  private timerRelogio: ReturnType<typeof setInterval> | null = null;
+  private sincronizacaoExpiracaoPendente = false;
 
   protected readonly EnumStatusEvento = EnumStatusEvento;
+  readonly agoraMs = signal(Date.now());
   readonly eventos = signal<EventoAulaResponse[]>([]);
   readonly eventoSelecionado = signal<EventoAulaResponse | null>(null);
   readonly eventoEmEdicaoId = signal<string | null>(null);
+  readonly eventoEmEdicao = signal<EventoAulaResponse | null>(null);
   readonly inscritos = signal<InscritoPresencaDto[]>([]);
   readonly salvandoEvento = signal(false);
   readonly excluindoEvento = signal(false);
@@ -693,9 +765,28 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.carregarEventos();
+    this.timerRelogio = setInterval(() => {
+      const agora = Date.now();
+      this.agoraMs.set(agora);
+
+      const possuiAbertoExpirado = this.eventos().some(
+        (ev) =>
+          (ev.status === EnumStatusEvento.Agendado || ev.status === EnumStatusEvento.EmAndamento) &&
+          this.prazoEventoExpiradoEm(ev, agora)
+      );
+
+      if (possuiAbertoExpirado && !this.sincronizacaoExpiracaoPendente) {
+        this.sincronizacaoExpiracaoPendente = true;
+        this.carregarEventos();
+      }
+    }, 1000);
   }
 
   async ngOnDestroy(): Promise<void> {
+    if (this.timerRelogio !== null) {
+      clearInterval(this.timerRelogio);
+      this.timerRelogio = null;
+    }
     this.desligarCameraTotem();
     const atual = this.eventoSelecionado();
     if (atual) {
@@ -719,12 +810,65 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
 
   carregarEventos(): void {
     this.eventosService.listarTodosAdmin().subscribe({
-      next: (lista) => this.eventos.set(lista)
+      next: (lista) => {
+        this.sincronizacaoExpiracaoPendente = false;
+        this.eventos.set(lista);
+
+        const selecionadoAtual = this.eventoSelecionado();
+        if (selecionadoAtual) {
+          const atualizado = lista.find((e) => e.id === selecionadoAtual.id) ?? null;
+          this.eventoSelecionado.set(atualizado);
+          if (atualizado && atualizado.status !== EnumStatusEvento.EmAndamento) {
+            this.desligarCameraTotem();
+          }
+        }
+      },
+      error: () => {
+        this.sincronizacaoExpiracaoPendente = false;
+      }
     });
   }
 
+  terminoAntesDoInicio(): boolean {
+    const inicio = this.formEvento.controls.dataHoraInicio.value;
+    const fim = this.formEvento.controls.dataHoraFim.value;
+    if (!inicio || !fim) return false;
+    const inicioMs = new Date(inicio).getTime();
+    const fimMs = new Date(fim).getTime();
+    return !Number.isNaN(inicioMs) && !Number.isNaN(fimMs) && fimMs <= inicioMs;
+  }
+
+  vagasAbaixoDosInscritos(): boolean {
+    const editando = this.eventoEmEdicao();
+    if (!editando) return false;
+    const vagas = Number(this.formEvento.controls.capacidadeMaxima.value);
+    return !Number.isNaN(vagas) && vagas < editando.totalInscritos;
+  }
+
+  resumoJanelaFormulario(): string | null {
+    const inicio = this.formEvento.controls.dataHoraInicio.value;
+    const fim = this.formEvento.controls.dataHoraFim.value;
+    if (!inicio || !fim || this.terminoAntesDoInicio()) return null;
+
+    const inicioMs = new Date(inicio).getTime();
+    const fimMs = new Date(fim).getTime();
+    if (Number.isNaN(inicioMs) || Number.isNaN(fimMs)) return null;
+
+    const tolAntes = Math.max(0, Number(this.formEvento.controls.toleranciaMinutosAntes.value) || 0);
+    const tolDepois = Math.max(0, Number(this.formEvento.controls.toleranciaMinutosDepois.value) || 0);
+    const vagas = Math.max(1, Number(this.formEvento.controls.capacidadeMaxima.value) || 1);
+
+    const fmt = (ms: number) => {
+      const d = new Date(ms);
+      const p = (n: number) => String(n).padStart(2, '0');
+      return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    };
+
+    return `Janela de check-in: ${fmt(inicioMs - tolAntes * 60_000)} até ${fmt(fimMs + tolDepois * 60_000)} • ${vagas} vaga(s)`;
+  }
+
   salvarEvento(): void {
-    if (this.formEvento.invalid) return;
+    if (this.formEvento.invalid || this.terminoAntesDoInicio() || this.vagasAbaixoDosInscritos()) return;
     this.salvandoEvento.set(true);
     this.mensagemErro.set(null);
     this.mensagemSucesso.set(null);
@@ -732,6 +876,9 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     const bruto = this.formEvento.getRawValue();
     const payload = {
       ...bruto,
+      toleranciaMinutosAntes: Number(bruto.toleranciaMinutosAntes),
+      toleranciaMinutosDepois: Number(bruto.toleranciaMinutosDepois),
+      capacidadeMaxima: Number(bruto.capacidadeMaxima),
       dataHoraInicio: new Date(bruto.dataHoraInicio).toISOString(),
       dataHoraFim: new Date(bruto.dataHoraFim).toISOString()
     };
@@ -744,6 +891,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
           this.salvandoEvento.set(false);
           this.cancelarEdicao();
           this.mensagemSucesso.set('Dados do evento atualizados com sucesso.');
+          localStorage.setItem(`olhar_presente_totem_atualizado_${atualizado.id}`, String(Date.now()));
           this.carregarEventos();
           if (this.eventoSelecionado()?.id === atualizado.id) {
             this.eventoSelecionado.set(atualizado);
@@ -776,6 +924,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     this.mensagemErro.set(null);
     this.mensagemSucesso.set(null);
     this.eventoEmEdicaoId.set(evento.id);
+    this.eventoEmEdicao.set(evento);
     this.formEvento.patchValue({
       titulo: evento.titulo,
       apresentador: evento.apresentador ?? '',
@@ -792,6 +941,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
 
   cancelarEdicao(): void {
     this.eventoEmEdicaoId.set(null);
+    this.eventoEmEdicao.set(null);
     this.resetarFormularioEvento();
   }
 
@@ -1040,10 +1190,52 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
 
   podeReabrirEvento(evento: EventoAulaResponse): boolean {
     if (evento.status !== EnumStatusEvento.Encerrado) return false;
+    return !this.prazoEventoExpirado(evento);
+  }
+
+  obterInicioJanela(evento: EventoAulaResponse): Date {
+    const inicioMs = new Date(evento.dataHoraInicio).getTime();
+    return new Date(inicioMs - (evento.toleranciaMinutosAntes ?? 0) * 60_000);
+  }
+
+  obterFimJanela(evento: EventoAulaResponse): Date {
+    const fimMs = new Date(evento.dataHoraFim).getTime();
+    return new Date(fimMs + (evento.toleranciaMinutosDepois ?? 0) * 60_000);
+  }
+
+  janelaAindaNaoAbriu(evento: EventoAulaResponse): boolean {
+    const inicioMs = this.obterInicioJanela(evento).getTime();
+    return !Number.isNaN(inicioMs) && this.agoraMs() < inicioMs;
+  }
+
+  prazoEventoExpirado(evento: EventoAulaResponse): boolean {
+    return this.prazoEventoExpiradoEm(evento, this.agoraMs());
+  }
+
+  tempoParaAbertura(evento: EventoAulaResponse): string {
+    const inicioMs = this.obterInicioJanela(evento).getTime();
+    return this.formatarDuracaoMs(Math.max(0, inicioMs - this.agoraMs()));
+  }
+
+  tempoRestanteJanela(evento: EventoAulaResponse): string {
+    const fimMs = this.obterFimJanela(evento).getTime();
+    return this.formatarDuracaoMs(Math.max(0, fimMs - this.agoraMs()));
+  }
+
+  private prazoEventoExpiradoEm(evento: EventoAulaResponse, referenciaMs: number): boolean {
     const fimMs = new Date(evento.dataHoraFim).getTime();
     if (Number.isNaN(fimMs)) return false;
     const limiteMs = fimMs + (evento.toleranciaMinutosDepois ?? 0) * 60_000;
-    return Date.now() <= limiteMs;
+    return referenciaMs > limiteMs;
+  }
+
+  private formatarDuracaoMs(duracaoMs: number): string {
+    const totalSegundos = Math.max(0, Math.floor(duracaoMs / 1000));
+    const horas = Math.floor(totalSegundos / 3600);
+    const minutos = Math.floor((totalSegundos % 3600) / 60);
+    const segundos = totalSegundos % 60;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(horas)}:${pad(minutos)}:${pad(segundos)}`;
   }
 
   reabrirEvento(evento: EventoAulaResponse): void {

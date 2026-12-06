@@ -140,7 +140,7 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                     <h4>{{ evento.titulo }}</h4>
                     <p class="meta">
                       {{ evento.local }} •
-                      {{ evento.dataHoraInicio | date: 'dd/MM/yyyy HH:mm' }}
+                      {{ evento.dataHoraInicio | date: 'dd/MM/yyyy HH:mm' }} às {{ evento.dataHoraFim | date: 'HH:mm' }}
                       @if (evento.apresentador) {
                         • Palestrante: <strong>{{ evento.apresentador }}</strong>
                       }
@@ -435,6 +435,7 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
           tipo: 'erro',
           texto: err.error?.erro ?? 'Não foi possível concluir sua inscrição.'
         });
+        this.carregarEventos();
       }
     });
   }
@@ -458,6 +459,7 @@ export class PortalParticipanteComponent implements OnInit, OnDestroy {
           tipo: 'erro',
           texto: err.error?.erro ?? 'Não foi possível desfazer sua inscrição.'
         });
+        this.carregarEventos();
       }
     });
   }
