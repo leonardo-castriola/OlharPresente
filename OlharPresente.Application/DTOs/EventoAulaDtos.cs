@@ -36,7 +36,9 @@ public record EventoAulaResponse(
     EnumStatusEvento Status,
     int ToleranciaMinutosAntes = 15,
     int ToleranciaMinutosDepois = 30,
-    string Apresentador = "");
+    string Apresentador = "",
+    bool UsuarioInscrito = false,
+    bool PresencaRegistrada = false);
 
 public record InscritoPresencaDto(
     Guid InscricaoId,

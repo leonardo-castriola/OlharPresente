@@ -21,6 +21,7 @@ public class GeradorRelatorioEventoPdf : IGeradorRelatorioEventoPdf
     public byte[] GerarRelatorioEvento(EventoAula evento)
     {
         var inscritosOrdenados = evento.Inscricoes
+            .Where(i => i.Status == EnumStatusInscricao.Confirmada)
             .OrderByDescending(i => i.RegistroPresenca is not null)
             .ThenBy(i => i.Usuario?.NomeCompleto ?? string.Empty, StringComparer.OrdinalIgnoreCase)
             .ToList();

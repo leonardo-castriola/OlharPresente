@@ -110,6 +110,7 @@ builder.Services.AddScoped<RevogarBiometriaUseCase>();
 builder.Services.AddScoped<DescartarBiometriasExpiradasUseCase>();
 builder.Services.AddScoped<CriarEventoAulaUseCase>();
 builder.Services.AddScoped<InscreverParticipanteUseCase>();
+builder.Services.AddScoped<CancelarInscricaoUseCase>();
 builder.Services.AddScoped<RealizarCheckInFacialUseCase>();
 builder.Services.AddScoped<RealizarCheckInManualUseCase>();
 

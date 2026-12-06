@@ -6,6 +6,7 @@ using OlharPresente.Api.Extensions;
 using OlharPresente.Application.DTOs;
 using OlharPresente.Application.Interfaces;
 using OlharPresente.Application.UseCases.Eventos;
+using OlharPresente.Domain.Enums;
 using OlharPresente.Domain.Exceptions;
 using OlharPresente.Domain.Interfaces;
 
@@ -21,21 +22,30 @@ public class EventosController : ControllerBase
         [FromServices] IEventoAulaRepositorio eventoRepositorio,
         CancellationToken cancellationToken)
     {
+        var usuarioId = User.ObterUsuarioId();
         var eventos = await eventoRepositorio.ListarAbertosAsync(cancellationToken);
 
-        var resposta = eventos.Select(e => new EventoAulaResponse(
-            e.Id,
-            e.Titulo,
-            e.Descricao,
-            e.Local,
-            e.DataHoraInicio,
-            e.DataHoraFim,
-            e.CapacidadeMaxima,
-            e.Inscricoes.Count,
-            e.Status,
-            e.ToleranciaMinutosAntes,
-            e.ToleranciaMinutosDepois,
-            e.Apresentador)).ToList();
+        var resposta = eventos.Select(e =>
+        {
+            var confirmadas = e.Inscricoes.Where(i => i.Status == EnumStatusInscricao.Confirmada).ToList();
+            var minhaInscricao = confirmadas.FirstOrDefault(i => i.UsuarioId == usuarioId);
+
+            return new EventoAulaResponse(
+                e.Id,
+                e.Titulo,
+                e.Descricao,
+                e.Local,
+                e.DataHoraInicio,
+                e.DataHoraFim,
+                e.CapacidadeMaxima,
+                confirmadas.Count,
+                e.Status,
+                e.ToleranciaMinutosAntes,
+                e.ToleranciaMinutosDepois,
+                e.Apresentador,
+                UsuarioInscrito: minhaInscricao is not null,
+                PresencaRegistrada: minhaInscricao?.RegistroPresenca is not null);
+        }).ToList();
 
         return Ok(resposta);
     }
@@ -56,7 +66,7 @@ public class EventosController : ControllerBase
             e.DataHoraInicio,
             e.DataHoraFim,
             e.CapacidadeMaxima,
-            e.Inscricoes.Count,
+            e.Inscricoes.Count(i => i.Status == EnumStatusInscricao.Confirmada),
             e.Status,
             e.ToleranciaMinutosAntes,
             e.ToleranciaMinutosDepois,
@@ -110,7 +120,7 @@ public class EventosController : ControllerBase
             evento.DataHoraInicio,
             evento.DataHoraFim,
             evento.CapacidadeMaxima,
-            evento.Inscricoes.Count,
+            evento.Inscricoes.Count(i => i.Status == EnumStatusInscricao.Confirmada),
             evento.Status,
             evento.ToleranciaMinutosAntes,
             evento.ToleranciaMinutosDepois,
@@ -193,6 +203,17 @@ public class EventosController : ControllerBase
         return Ok(new { inscricaoId, mensagem = "Inscrição confirmada com sucesso." });
     }
 
+    [HttpDelete("{eventoId:guid}/inscrever")]
+    public async Task<IActionResult> CancelarInscricao(
+        Guid eventoId,
+        [FromServices] CancelarInscricaoUseCase useCase,
+        CancellationToken cancellationToken)
+    {
+        var usuarioId = User.ObterUsuarioId();
+        await useCase.ExecutarAsync(eventoId, usuarioId, cancellationToken);
+        return Ok(new { mensagem = "Inscrição desfeita com sucesso." });
+    }
+
     [HttpGet("{eventoId:guid}/presencas")]
     [Authorize(Roles = "Administrador")]
     public async Task<ActionResult<IReadOnlyList<InscritoPresencaDto>>> ObterDetalhesPresenca(
@@ -203,7 +224,9 @@ public class EventosController : ControllerBase
         var evento = await eventoRepositorio.ObterComInscricoesAsync(eventoId, cancellationToken)
             ?? throw new RegraNegocioException("Evento não encontrado.");
 
-        var lista = evento.Inscricoes.Select(i => new InscritoPresencaDto(
+        var lista = evento.Inscricoes
+            .Where(i => i.Status == EnumStatusInscricao.Confirmada)
+            .Select(i => new InscritoPresencaDto(
             i.Id,
             i.UsuarioId,
             i.Usuario?.NomeCompleto ?? string.Empty,
