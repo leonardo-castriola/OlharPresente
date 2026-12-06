@@ -8,6 +8,7 @@
 ![Realtime SignalR](https://img.shields.io/badge/Realtime-SignalR-512BD4)
 ![Containers Docker Compose](https://img.shields.io/badge/Containers-Docker%20Compose-2496ED?logo=docker&logoColor=white)
 ![Tests xUnit + Vitest + pytest](https://img.shields.io/badge/Tests-xUnit%20%2B%20Vitest%20%2B%20pytest-512BD4)
+[![License Proprietary (Portfolio)](https://img.shields.io/badge/License-Proprietary%20(Portfolio)-007EC6)](LICENSE)
 
 Sistema de controle de presença em eventos e aulas por meio de **reconhecimento facial** (com suporte a **fallback manual** e conformidade com consentimento **LGPD**), estruturado com backend em **.NET 11** (**DDD** + **Arquitetura em Camadas**), microserviço de visão computacional em **Python / FastAPI / InsightFace (`buffalo_s`)**, persistência vetorial em **PostgreSQL + `pgvector`** e frontend web em **Angular 22**.
 
@@ -548,3 +549,13 @@ cd frontend && npm test
 - [x] Cobertura de testes automatizados validada em todas as camadas: backend `.NET` (`46` testes unitários xUnit + `5` testes E2E de integração contra PostgreSQL/pgvector), `vision-service` (`9` testes `pytest`) e frontend Angular (`2` testes Vitest + build de produção sem warnings nem referências a `localhost`)
 - [x] Modernização visual e de usabilidade do frontend: tokens CSS globais em `styles.scss`, área de trabalho clara suave acessível (`focus-visible`, `aria-live`, `prefers-reduced-motion`), guia visual em 3 passos no portal biométrico, Totem/Tablet com tema escuro suave padrão + contraste WCAG completo + alvos de toque `>= 56 px` + auto-rearme seguro + alternância **Modo Atendente / Autoatendimento**, PWA instalável (`manifest.webmanifest`, ícones e `sw.js` sem cache sensível) e validação visual responsiva (desktop, tablet retrato e tablet paisagem)
 - [ ] Validação institucional (DPO/Jurídico), testes em campo com tablets/iluminação reais e execução do checklist de implantação no servidor de produção final
+
+---
+
+## Licença
+
+Copyright (c) 2026 Leonardo Castriola. Todos os direitos reservados.
+
+Este é um projeto proprietário disponibilizado publicamente para fins de portfólio e avaliação técnica. A visualização do código e a execução local para avaliação são permitidas, mas a comercialização, modificação e redistribuição por terceiros não são autorizadas.
+
+As bibliotecas e pacotes de terceiros utilizados pela solução permanecem regidos por suas respectivas licenças originais. Consulte o arquivo [LICENSE](LICENSE) para os termos completos.
