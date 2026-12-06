@@ -277,7 +277,8 @@ A camada `OlharPresente.Application` orquestra os fluxos do sistema por meio de 
 | **Check-in** | `RealizarCheckInFacialUseCase` | Valida janela de check-in, extrai o vetor da captura, busca correspondência vetorial (`pgvector`) entre inscritos com similaridade de cosseno mínima de `0.65` (modelo `buffalo_s`), trata corridas concorrentes (`ConflitoUnicidadeException` / PostgreSQL `23505`) de forma idempotente sem duplicar registro ou notificação, registra a presença e envia notificação em tempo real. | Implementado |
 | **Check-in** | `RealizarCheckInManualUseCase` | Fallback manual por documento/matrícula com vínculo ao operador responsável, validação de janela/inscrição, idempotência sob concorrência (`ConflitoUnicidadeException`) sem renotificação e notificação em tempo real. | Implementado |
 | **Eventos** | `CriarEventoAulaUseCase` | Cria e persiste um novo evento/aula associado ao organizador. | Implementado |
-| **Eventos** | `InscreverParticipanteUseCase` | Inscreve um participante validando status do evento, duplicidade de inscrição confirmada e `CapacidadeMaxima`. | Implementado |
+| **Eventos** | `InscreverParticipanteUseCase` | Inscreve um participante validando status do evento, duplicidade de inscrição confirmada e `CapacidadeMaxima` (reativando inscrição previamente cancelada sem duplicar registro). | Implementado |
+| **Eventos** | `CancelarInscricaoUseCase` | Desfaz a inscrição ativa do participante autenticado, bloqueando cancelamento em eventos encerrados/cancelados ou quando já houver presença registrada. | Implementado |
 
 ### Contratos de Serviços Externos (`Interfaces/`)
 
@@ -343,7 +344,8 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 | **Eventos** | `PATCH /api/eventos/{eventoId}/iniciar` | `Administrador` | Inicia o evento e libera a janela de check-in. |
 | **Eventos** | `PATCH /api/eventos/{eventoId}/encerrar` | `Administrador` | Encerra o evento. |
 | **Eventos** | `PATCH /api/eventos/{eventoId}/reabrir` | `Administrador` | Reabre um evento encerrado de volta para `EmAndamento` se ainda estiver dentro de `DataHoraFim + ToleranciaMinutosDepois`. |
-| **Eventos** | `POST /api/eventos/{eventoId}/inscrever` | Autenticado | Inscreve o usuário autenticado no evento. |
+| **Eventos** | `POST /api/eventos/{eventoId}/inscrever` | Autenticado | Inscreve o usuário autenticado no evento (ou reativa inscrição cancelada). |
+| **Eventos** | `DELETE /api/eventos/{eventoId}/inscrever` | Autenticado | Desfaz a inscrição ativa do usuário autenticado (bloqueado se já houver presença registrada ou se o evento estiver encerrado). |
 | **Eventos** | `GET /api/eventos/{eventoId}/presencas` | `Administrador` | Consulta inscritos e status de presença do evento. |
 | **Eventos** | `GET /api/eventos/{eventoId}/relatorio-pdf` | `Administrador` | Gera e baixa o relatório oficial em PDF (QuestPDF) com dados do evento e lista de presenças. |
 | **Check-in** | `POST /api/eventos/{eventoId}/check-in/facial` | `Administrador` | Registra presença por reconhecimento facial (`multipart/form-data`: `imagem`). |
