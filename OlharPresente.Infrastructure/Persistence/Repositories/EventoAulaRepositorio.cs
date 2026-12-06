@@ -11,6 +11,11 @@ public class EventoAulaRepositorio(OlharPresenteDbContext context) : IEventoAula
     public async Task<EventoAula?> ObterPorIdAsync(Guid id, CancellationToken cancellationToken = default)
         => await context.EventosAulas.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
+    public async Task<EventoAula?> ObterPorIdParaAtualizacaoAsync(Guid id, CancellationToken cancellationToken = default)
+        => await context.EventosAulas
+            .FromSql($"SELECT * FROM eventos_aulas WHERE id = {id} FOR UPDATE")
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<EventoAula?> ObterComInscricoesAsync(Guid id, CancellationToken cancellationToken = default)
         => await context.EventosAulas
             .Include(e => e.Inscricoes)
@@ -32,6 +37,31 @@ public class EventoAulaRepositorio(OlharPresenteDbContext context) : IEventoAula
             .Include(e => e.Inscricoes)
             .OrderByDescending(e => e.DataHoraInicio)
             .ToListAsync(cancellationToken);
+
+    public async Task<int> EncerrarExpiradosAsync(DateTime agoraUtc, CancellationToken cancellationToken = default)
+    {
+        var candidatos = await context.EventosAulas
+            .Where(e => (e.Status == EnumStatusEvento.Agendado || e.Status == EnumStatusEvento.EmAndamento)
+                        && e.DataHoraFim <= agoraUtc)
+            .ToListAsync(cancellationToken);
+
+        var encerrados = 0;
+        foreach (var evento in candidatos)
+        {
+            if (evento.PrazoValidacaoExpirado(agoraUtc))
+            {
+                evento.EncerrarEvento();
+                encerrados++;
+            }
+        }
+
+        if (encerrados > 0)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return encerrados;
+    }
 
     public async Task AdicionarAsync(EventoAula evento, CancellationToken cancellationToken = default)
         => await context.EventosAulas.AddAsync(evento, cancellationToken);

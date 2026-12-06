@@ -89,4 +89,71 @@ public class EventoAulaTests
 
         Assert.Contains("1000", ex.Message);
     }
+
+    [Fact]
+    public void ValidarJanelaCheckIn_DeveRespeitarToleranciaAntesEDepoisNosLimitesExatos()
+    {
+        var inicio = new DateTime(2026, 12, 21, 14, 0, 0, DateTimeKind.Utc);
+        var fim = new DateTime(2026, 12, 21, 16, 0, 0, DateTimeKind.Utc);
+        var evento = new EventoAula(
+            Guid.NewGuid(),
+            "Workshop Janela",
+            "Teste de tolerâncias",
+            "Sala 01",
+            inicio,
+            fim,
+            toleranciaMinutosAntes: 15,
+            toleranciaMinutosDepois: 20,
+            capacidadeMaxima: 10);
+        evento.IniciarEvento(inicio.AddHours(-1));
+
+        var exAntes = Assert.Throws<RegraNegocioException>(() =>
+            evento.ValidarJanelaCheckIn(inicio.AddMinutes(-15).AddSeconds(-1)));
+        Assert.Contains("ainda não foi liberado", exAntes.Message, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Null(Record.Exception(() => evento.ValidarJanelaCheckIn(inicio.AddMinutes(-15))));
+        Assert.Null(Record.Exception(() => evento.ValidarJanelaCheckIn(inicio.AddMinutes(30))));
+        Assert.Null(Record.Exception(() => evento.ValidarJanelaCheckIn(fim.AddMinutes(20))));
+
+        var exDepois = Assert.Throws<RegraNegocioException>(() =>
+            evento.ValidarJanelaCheckIn(fim.AddMinutes(20).AddSeconds(1)));
+        Assert.Contains("já encerrou", exDepois.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void IniciarEvento_QuandoPrazoValidacaoJaExpirou_DeveLancarRegraNegocioException()
+    {
+        var inicio = new DateTime(2026, 12, 21, 10, 0, 0, DateTimeKind.Utc);
+        var fim = new DateTime(2026, 12, 21, 12, 0, 0, DateTimeKind.Utc);
+        var evento = CriarEventoPadrao(inicio, fim, toleranciaDepois: 10);
+
+        var ex = Assert.Throws<RegraNegocioException>(() => evento.IniciarEvento(fim.AddMinutes(11)));
+        Assert.Contains("já expirou", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Construtor_QuandoToleranciaNegativa_DeveLancarRegraNegocioException()
+    {
+        var inicio = DateTime.UtcNow.AddHours(1);
+        var fim = inicio.AddHours(2);
+
+        Assert.Throws<RegraNegocioException>(() => new EventoAula(
+            Guid.NewGuid(), "Evento", "Desc", "Local", inicio, fim, -1, 10, 20));
+
+        Assert.Throws<RegraNegocioException>(() => new EventoAula(
+            Guid.NewGuid(), "Evento", "Desc", "Local", inicio, fim, 10, -5, 20));
+    }
+
+    [Fact]
+    public void Construtor_QuandoRecebeDataLocal_DeveConverterCorretamenteParaUtc()
+    {
+        var inicioUtcEsperado = new DateTime(2026, 12, 21, 15, 0, 0, DateTimeKind.Utc);
+        var fimUtcEsperado = new DateTime(2026, 12, 21, 17, 0, 0, DateTimeKind.Utc);
+
+        var evento = CriarEventoPadrao(inicioUtcEsperado.ToLocalTime(), fimUtcEsperado.ToLocalTime());
+
+        Assert.Equal(DateTimeKind.Utc, evento.DataHoraInicio.Kind);
+        Assert.Equal(inicioUtcEsperado, evento.DataHoraInicio);
+        Assert.Equal(fimUtcEsperado, evento.DataHoraFim);
+    }
 }

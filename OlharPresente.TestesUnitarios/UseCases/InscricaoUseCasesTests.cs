@@ -13,6 +13,12 @@ public class InscricaoUseCasesTests
     private readonly IInscricaoRepositorio _inscricaoRepositorio = Substitute.For<IInscricaoRepositorio>();
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
 
+    public InscricaoUseCasesTests()
+    {
+        _unitOfWork.ExecutarEmTransacaoAsync(Arg.Any<Func<CancellationToken, Task<Guid>>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => ci.Arg<Func<CancellationToken, Task<Guid>>>()(ci.Arg<CancellationToken>()));
+    }
+
     [Fact]
     public async Task CancelarInscricao_QuandoAtivaSemPresenca_DeveCancelarESalvar()
     {
@@ -70,7 +76,7 @@ public class InscricaoUseCasesTests
         var inscricaoCancelada = new Inscricao(evento.Id, usuarioId);
         inscricaoCancelada.Cancelar();
 
-        _eventoRepositorio.ObterPorIdAsync(evento.Id, Arg.Any<CancellationToken>()).Returns(evento);
+        _eventoRepositorio.ObterPorIdParaAtualizacaoAsync(evento.Id, Arg.Any<CancellationToken>()).Returns(evento);
         _inscricaoRepositorio.ObterPorEventoEUsuarioAsync(evento.Id, usuarioId, Arg.Any<CancellationToken>())
             .Returns(inscricaoCancelada);
         _inscricaoRepositorio.ContarConfirmadasNoEventoAsync(evento.Id, Arg.Any<CancellationToken>()).Returns(2);
@@ -85,7 +91,50 @@ public class InscricaoUseCasesTests
         await _unitOfWork.Received(1).SalvarAlteracoesAsync(Arg.Any<CancellationToken>());
     }
 
-    private static EventoAula CriarEventoAberto()
+    [Fact]
+    public async Task Inscrever_QuandoCapacidadeMaximaAtingida_DeveLancarRegraNegocioException()
+    {
+        var evento = CriarEventoAberto(capacidadeMaxima: 2);
+        var usuarioId = Guid.NewGuid();
+
+        _eventoRepositorio.ObterPorIdParaAtualizacaoAsync(evento.Id, Arg.Any<CancellationToken>()).Returns(evento);
+        _inscricaoRepositorio.ObterPorEventoEUsuarioAsync(evento.Id, usuarioId, Arg.Any<CancellationToken>())
+            .Returns((Inscricao?)null);
+        _inscricaoRepositorio.ContarConfirmadasNoEventoAsync(evento.Id, Arg.Any<CancellationToken>()).Returns(2);
+
+        var useCase = new InscreverParticipanteUseCase(_eventoRepositorio, _inscricaoRepositorio, _unitOfWork);
+
+        var ex = await Assert.ThrowsAsync<RegraNegocioException>(() => useCase.ExecutarAsync(evento.Id, usuarioId));
+        Assert.Contains("Capacidade máxima", ex.Message, StringComparison.OrdinalIgnoreCase);
+        await _unitOfWork.DidNotReceive().SalvarAlteracoesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Inscrever_QuandoPrazoEventoExpirou_DeveLancarRegraNegocioException()
+    {
+        var agora = DateTime.UtcNow;
+        var eventoExpirado = new EventoAula(
+            Guid.NewGuid(),
+            "Evento Expirado",
+            "Desc",
+            "Sala",
+            agora.AddHours(-3),
+            agora.AddHours(-1),
+            15,
+            10,
+            40);
+        var usuarioId = Guid.NewGuid();
+
+        _eventoRepositorio.ObterPorIdParaAtualizacaoAsync(eventoExpirado.Id, Arg.Any<CancellationToken>()).Returns(eventoExpirado);
+
+        var useCase = new InscreverParticipanteUseCase(_eventoRepositorio, _inscricaoRepositorio, _unitOfWork);
+
+        var ex = await Assert.ThrowsAsync<RegraNegocioException>(() => useCase.ExecutarAsync(eventoExpirado.Id, usuarioId));
+        Assert.Contains("expirou", ex.Message, StringComparison.OrdinalIgnoreCase);
+        await _unitOfWork.DidNotReceive().SalvarAlteracoesAsync(Arg.Any<CancellationToken>());
+    }
+
+    private static EventoAula CriarEventoAberto(int capacidadeMaxima = 40)
     {
         var agora = DateTime.UtcNow;
         return new EventoAula(
@@ -97,7 +146,7 @@ public class InscricaoUseCasesTests
             agora.AddHours(3),
             15,
             30,
-            40,
+            capacidadeMaxima,
             "Prof. André Maia");
     }
 }

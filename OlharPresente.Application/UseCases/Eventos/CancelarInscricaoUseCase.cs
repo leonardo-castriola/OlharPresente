@@ -20,6 +20,9 @@ public class CancelarInscricaoUseCase(
         if (evento.Status == EnumStatusEvento.Encerrado || evento.Status == EnumStatusEvento.Cancelado)
             throw new RegraNegocioException("Não é possível desfazer inscrição em um evento já encerrado ou cancelado.");
 
+        if (evento.PrazoValidacaoExpirado(DateTime.UtcNow))
+            throw new RegraNegocioException("Não é possível desfazer inscrição pois o prazo deste evento já expirou.");
+
         var inscricao = await inscricaoRepositorio.ObterPorEventoEUsuarioAsync(
             eventoAulaId, usuarioId, cancellationToken);
 
