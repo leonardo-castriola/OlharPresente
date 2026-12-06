@@ -32,6 +32,8 @@ export interface EventoAulaResponse {
   status: EnumStatusEvento;
   toleranciaMinutosAntes: number;
   toleranciaMinutosDepois: number;
+  usuarioInscrito?: boolean;
+  presencaRegistrada?: boolean;
 }
 
 export interface InscritoPresencaDto {

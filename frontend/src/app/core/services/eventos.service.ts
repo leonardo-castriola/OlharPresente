@@ -52,6 +52,10 @@ export class EventosService {
     );
   }
 
+  cancelarInscricao(eventoId: string) {
+    return this.http.delete<{ mensagem: string }>(`${this.baseUrl}/${eventoId}/inscrever`);
+  }
+
   obterDetalhesPresenca(eventoId: string) {
     return this.http.get<InscritoPresencaDto[]>(`${this.baseUrl}/${eventoId}/presencas`);
   }
