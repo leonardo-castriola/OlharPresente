@@ -22,6 +22,8 @@ services:
       Jwt__ChaveSecreta: ${JWT_CHAVE_SECRETA:-ChaveDesenvolvimentoLocalOlharPresente2026NaoUsarEmProducao!}
       Cors__OrigensPermitidasCsv: ${CORS_ORIGENS_PERMITIDAS:-http://localhost:4200}
       Database__AplicarMigrationsNoStartup: "true"
+      DemoSeed__Habilitado: ${DEMO_SEED_HABILITADO:-true}
+      DemoSeed__AtualizarHorariosNaInicializacao: ${DEMO_SEED_ATUALIZAR_HORARIOS:-true}
     ports:
       - "${API_PORT:-5295}:8080"
 

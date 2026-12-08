@@ -16,7 +16,10 @@ public class RegistroPresenca
 
     private RegistroPresenca() { }
 
-    public static RegistroPresenca CriarPorReconhecimentoFacial(Guid inscricaoId, decimal nivelConfianca)
+    public static RegistroPresenca CriarPorReconhecimentoFacial(
+        Guid inscricaoId,
+        decimal nivelConfianca,
+        DateTime? dataHoraCheckInUtc = null)
     {
         if (nivelConfianca < 0 || nivelConfianca > 1)
             throw new RegraNegocioException("O nível de confiança deve estar entre 0 e 1.");
@@ -25,13 +28,18 @@ public class RegistroPresenca
         {
             Id = Guid.NewGuid(),
             InscricaoId = inscricaoId,
-            DataHoraCheckIn = DateTime.UtcNow,
+            DataHoraCheckIn = dataHoraCheckInUtc.HasValue
+                ? DateTime.SpecifyKind(dataHoraCheckInUtc.Value, DateTimeKind.Utc)
+                : DateTime.UtcNow,
             Metodo = EnumMetodoCheckIn.ReconhecimentoFacial,
             NivelConfianca = nivelConfianca
         };
     }
 
-    public static RegistroPresenca CriarPorFallbackManual(Guid inscricaoId, Guid operadorId)
+    public static RegistroPresenca CriarPorFallbackManual(
+        Guid inscricaoId,
+        Guid operadorId,
+        DateTime? dataHoraCheckInUtc = null)
     {
         if (operadorId == Guid.Empty)
             throw new RegraNegocioException("O identificador do operador é obrigatório no check-in manual.");
@@ -40,7 +48,9 @@ public class RegistroPresenca
         {
             Id = Guid.NewGuid(),
             InscricaoId = inscricaoId,
-            DataHoraCheckIn = DateTime.UtcNow,
+            DataHoraCheckIn = dataHoraCheckInUtc.HasValue
+                ? DateTime.SpecifyKind(dataHoraCheckInUtc.Value, DateTimeKind.Utc)
+                : DateTime.UtcNow,
             Metodo = EnumMetodoCheckIn.ManualFallback,
             OperadorFallbackId = operadorId
         };

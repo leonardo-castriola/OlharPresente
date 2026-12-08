@@ -200,6 +200,7 @@ if (aplicarMigrations)
 }
 
 await app.InicializarAdministradorInicialAsync();
+await app.InicializarDadosDemoAsync();
 
 app.UseForwardedHeaders();
 app.UseMiddleware<TratamentoExcecoesMiddleware>();

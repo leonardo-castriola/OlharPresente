@@ -9,6 +9,7 @@ using OlharPresente.Application.Interfaces;
 using OlharPresente.Domain.Entities;
 using OlharPresente.Domain.Enums;
 using OlharPresente.Infrastructure.Persistence.Context;
+using OlharPresente.Infrastructure.Persistence.Seed;
 using OlharPresente.TestesIntegracao.Infraestrutura;
 
 namespace OlharPresente.TestesIntegracao;
@@ -683,6 +684,62 @@ public class FluxosSegurancaEConcorrenciaTests(OlharPresenteWebAppFactory factor
                 usuarioIds: [admin.Id, participanteAtivo.Id, participanteCancelado.Id],
                 eventoIds: eventoId.HasValue ? [eventoId.Value] : []);
         }
+    }
+
+    [Fact]
+    public async Task DemoSeed_DevePopularAdmin120Participantes3EventosDeFormaIdempotenteEProntaParaDemo()
+    {
+        ResultadoDemoSeed primeiraExecucao;
+        ResultadoDemoSeed segundaExecucao;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OlharPresenteDbContext>();
+            var criptografia = scope.ServiceProvider.GetRequiredService<IServicoCriptografiaSenha>();
+
+            primeiraExecucao = await InicializadorDadosDemo.ExecutarAsync(db, criptografia);
+            segundaExecucao = await InicializadorDadosDemo.ExecutarAsync(db, criptografia);
+        }
+
+        Assert.Equal(120, primeiraExecucao.TotalParticipantesDemo);
+        Assert.Equal(3, primeiraExecucao.TotalEventosDemo);
+
+        // 2ª execução deve ser 100% idempotente sem duplicar nada
+        Assert.Equal(0, segundaExecucao.ParticipantesCriados);
+        Assert.Equal(0, segundaExecucao.EventosCriados);
+        Assert.Equal(0, segundaExecucao.InscricoesCriadas);
+        Assert.Equal(0, segundaExecucao.PresencasCriadas);
+
+        // Login do Admin Demo e verificação dos 3 eventos via API HTTP
+        using var client = factory.CreateClient();
+        var respLogin = await client.PostAsJsonAsync(
+            "/api/autenticacao/login",
+            new LoginRequest(InicializadorDadosDemo.EmailAdminDemo, InicializadorDadosDemo.SenhaPadraoDemo));
+        Assert.Equal(HttpStatusCode.OK, respLogin.StatusCode);
+
+        var auth = await respLogin.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.NotNull(auth);
+        Assert.Equal(EnumPerfilUsuario.Administrador, auth!.Perfil);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+        var eventos = await client.GetFromJsonAsync<List<EventoAulaResponse>>("/api/eventos/gerenciar");
+        Assert.NotNull(eventos);
+
+        var emAndamento = eventos!.First(e => e.Titulo == InicializadorDadosDemo.TituloEventoEmAndamento);
+        var agendado = eventos.First(e => e.Titulo == InicializadorDadosDemo.TituloEventoAgendado);
+        var encerrado = eventos.First(e => e.Titulo == InicializadorDadosDemo.TituloEventoEncerrado);
+
+        Assert.Equal(EnumStatusEvento.EmAndamento, emAndamento.Status);
+        Assert.Equal(95, emAndamento.TotalInscritos);
+        Assert.Equal(120, emAndamento.CapacidadeMaxima);
+
+        Assert.Equal(EnumStatusEvento.Agendado, agendado.Status);
+        Assert.Equal(58, agendado.TotalInscritos);
+        Assert.Equal(60, agendado.CapacidadeMaxima);
+
+        Assert.Equal(EnumStatusEvento.Encerrado, encerrado.Status);
+        Assert.Equal(74, encerrado.TotalInscritos);
+        Assert.Equal(80, encerrado.CapacidadeMaxima);
     }
 
     private async Task<(Usuario Usuario, string Token)> CriarUsuarioNoBancoAsync(EnumPerfilUsuario perfil)

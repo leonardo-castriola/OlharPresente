@@ -531,6 +531,19 @@ cd frontend && npm test
 
 ---
 
+## Modo Apresentação Demo (Seed Automático em Desenvolvimento)
+
+Em ambiente `Development` (`appsettings.Development.json` e `docker-compose.override.yml`), o seed idempotente `DemoSeed` (`OlharPresente.Infrastructure/Persistence/Seed/InicializadorDadosDemo.cs`) popula automaticamente o banco na inicialização da API — permanecendo **desabilitado por padrão em Produção** (`DemoSeed:Habilitado = false`):
+
+- **1 Administrador**: `admin@olharpresente.demo` / `Demo@1234` (documento `00000000001`)
+- **120 Participantes**: `participante001@olharpresente.demo` a `participante120@olharpresente.demo` / `Demo@1234` (documentos `10000000001` a `10000000120`; 85 já com biometria LGPD sintética e 35 livres para demonstrar o cadastro biométrico ao vivo)
+- **3 Eventos pré-configurados** (com horários renovados automaticamente no boot para estarem sempre prontos no dia da demo):
+  1. **`Summit OlharPresente: Arquitetura .NET 11 & IA Facial`** (`Portaria Aberta` — `95 / 120` inscritos, `62` presentes e `33` aguardando check-in, ex.: documento `10000000063`).
+  2. **`Workshop Prático: Angular 22, Signals e Biometria LGPD`** (`Agendado` — `58 / 60` inscritos, ideal para demonstrar `Tol. Antes`, `Vagas`, `Lotado` e **Desfazer Inscrição**).
+  3. **`Seminário de Visão Computacional com InsightFace e pgvector`** (`Encerrado` — `74 / 80` inscritos, `66` presentes, pronto para **Relatório PDF** completo e **Reabrir +Tempo**).
+
+---
+
 ## Status do Projeto
 
 - [x] Estrutura inicial da solução em camadas DDD (`Api`, `Application`, `Domain`, `Infrastructure`, `TestesUnitarios`)
