@@ -85,14 +85,17 @@ public class EntidadesDominioTests
         Assert.Throws<RegraNegocioException>(() => RegistroPresenca.CriarPorReconhecimentoFacial(inscricaoId, 1.01m));
         Assert.Throws<RegraNegocioException>(() => RegistroPresenca.CriarPorFallbackManual(inscricaoId, Guid.Empty));
 
-        var facial = RegistroPresenca.CriarPorReconhecimentoFacial(inscricaoId, 0.88m);
+        var horarioPersonalizado = new DateTime(2026, 12, 8, 12, 30, 0, DateTimeKind.Utc);
+        var facial = RegistroPresenca.CriarPorReconhecimentoFacial(inscricaoId, 0.88m, horarioPersonalizado);
         Assert.Equal(EnumMetodoCheckIn.ReconhecimentoFacial, facial.Metodo);
         Assert.Equal(0.88m, facial.NivelConfianca);
+        Assert.Equal(horarioPersonalizado, facial.DataHoraCheckIn);
         Assert.Null(facial.OperadorFallbackId);
 
-        var manual = RegistroPresenca.CriarPorFallbackManual(inscricaoId, operadorId);
+        var manual = RegistroPresenca.CriarPorFallbackManual(inscricaoId, operadorId, horarioPersonalizado);
         Assert.Equal(EnumMetodoCheckIn.ManualFallback, manual.Metodo);
         Assert.Equal(operadorId, manual.OperadorFallbackId);
+        Assert.Equal(horarioPersonalizado, manual.DataHoraCheckIn);
         Assert.Null(manual.NivelConfianca);
     }
 }
