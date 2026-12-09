@@ -30,7 +30,7 @@ frontend/
     │   └── environment.prod.ts                  # Produção/Docker (caminhos relativos `/api` e `/hubs/presenca`)
     └── app/
         ├── app.config.ts                        # Providers globais (Router, HttpClient + jwtInterceptor)
-        ├── app.routes.ts                        # Rotas (/login, /participante, /admin, /totem/:eventoId) com guards
+        ├── app.routes.ts                        # Rotas lazy-loaded (/login, /cadastro/*, /participante, /admin, /totem/:eventoId)
         ├── app.ts                               # Componente raiz (<router-outlet />)
         ├── core/
         │   ├── guards/
@@ -38,7 +38,7 @@ frontend/
         │   ├── interceptors/
         │   │   └── jwt.interceptor.ts           # Anexa Authorization: Bearer <token>
         │   ├── models/
-        │   │   ├── auth.model.ts                # EnumPerfilUsuario, Login/Registro/AuthResponse
+        │   │   ├── auth.model.ts                # EnumPerfilUsuario, Login/Registro/Admin/AuthResponse
         │   │   ├── biometria-checkin.model.ts   # DTOs de biometria, check-in e SignalR
         │   │   └── evento.model.ts              # EnumStatusEvento, EventoAula e InscritoPresencaDto
         │   └── services/
@@ -52,13 +52,16 @@ frontend/
         │   └── botao-tema.component.ts          # Botão reutilizável de alternância Tema Claro / Tema Escuro
         └── features/
             ├── admin/
-            │   └── painel-admin.component.ts    # Gestão de eventos, personalização do totem, PDF e SignalR
+            │   └── painel-admin.component.ts    # Gestão de eventos, personalização do totem, reabertura temporária, PDF e SignalR
             ├── autenticacao/
-            │   └── autenticacao.component.ts    # Tela de login e cadastro de usuários
+            │   ├── autenticacao.component.ts          # Login unificado (Participante e Administrador)
+            │   ├── cadastro-administrador.component.ts # Cadastro independente de Administrador (com código)
+            │   └── cadastro-participante.component.ts  # Cadastro independente de Participante
             ├── participante/
-            │   └── portal-participante.component.ts # Portal do participante (webcam LGPD + eventos)
+            │   └── portal-participante.component.ts # Portal do participante (webcam LGPD + eventos + desfazer inscrição)
             └── totem/
-                └── totem-portaria.component.ts  # Janela independente do Totem (banner, contraste WCAG e auto-close)
+                ├── detector-aproximacao.ts      # Detecção leve client-side de aproximação para autoatendimento
+                └── totem-portaria.component.ts  # Janela independente do Totem (captura automática, 10 últimas presenças, contraste WCAG e auto-close)
 ```
 
 ---

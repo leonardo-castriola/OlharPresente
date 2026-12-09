@@ -70,6 +70,7 @@ OlharPresente/
 │   │   ├── IServicoTokenJwt.cs
 │   │   └── IServicoVisaoComputacional.cs
 │   ├── Security/
+│   │   ├── CadastroAdministradorOptions.cs
 │   │   ├── ConfiguracaoProxyReverso.cs
 │   │   ├── LimitesUploadImagemOptions.cs
 │   │   ├── PoliticaRetencaoBiometriaOptions.cs
@@ -79,6 +80,7 @@ OlharPresente/
 │       ├── Autenticacao/
 │       │   ├── AlterarPerfilUsuarioUseCase.cs
 │       │   ├── LoginUseCase.cs
+│       │   ├── RegistrarAdministradorUseCase.cs
 │       │   └── RegistrarUsuarioUseCase.cs
 │       ├── Biometria/
 │       │   ├── CadastrarBiometriaUseCase.cs
@@ -88,6 +90,7 @@ OlharPresente/
 │       │   ├── RealizarCheckInFacialUseCase.cs
 │       │   └── RealizarCheckInManualUseCase.cs
 │       └── Eventos/
+│           ├── CancelarInscricaoUseCase.cs
 │           ├── CriarEventoAulaUseCase.cs
 │           └── InscreverParticipanteUseCase.cs
 ├── OlharPresente.Infrastructure/    # Persistência (PostgreSQL/pgvector), segurança e HTTP
@@ -112,14 +115,16 @@ OlharPresente/
 │   │   │   ├── 20261205222918_AdicionarGovernancaBiometriaLgpd.cs
 │   │   │   ├── 20261205231448_AdicionarAuditoriaAlteracaoPerfil.cs
 │   │   │   └── 20261206125602_AdicionarReaberturaTemporariaEvento.cs
-│   │   └── Repositories/
-│   │       ├── AuditoriaAlteracaoPerfilRepositorio.cs
-│   │       ├── AuditoriaConsentimentoRepositorio.cs
-│   │       ├── BiometriaFacialRepositorio.cs
-│   │       ├── EventoAulaRepositorio.cs
-│   │       ├── InscricaoRepositorio.cs
-│   │       ├── RegistroPresencaRepositorio.cs
-│   │       └── UsuarioRepositorio.cs
+│   │   ├── Repositories/
+│   │   │   ├── AuditoriaAlteracaoPerfilRepositorio.cs
+│   │   │   ├── AuditoriaConsentimentoRepositorio.cs
+│   │   │   ├── BiometriaFacialRepositorio.cs
+│   │   │   ├── EventoAulaRepositorio.cs
+│   │   │   ├── InscricaoRepositorio.cs
+│   │   │   ├── RegistroPresencaRepositorio.cs
+│   │   │   └── UsuarioRepositorio.cs
+│   │   └── Seed/
+│   │       └── InicializadorDadosDemo.cs
 │   ├── Reports/
 │   │   └── GeradorRelatorioEventoPdf.cs
 │   └── Security/
@@ -138,6 +143,7 @@ OlharPresente/
 │   ├── Extensions/
 │   │   ├── AdminBootstrapExtensions.cs
 │   │   ├── ClaimsPrincipalExtensions.cs
+│   │   ├── DemoSeedExtensions.cs
 │   │   └── ProxyReversoExtensions.cs
 │   ├── Hubs/
 │   │   ├── PresencaHub.cs
@@ -154,6 +160,7 @@ OlharPresente/
 │   └── FluxosSegurancaEConcorrenciaTests.cs
 ├── OlharPresente.TestesUnitarios/   # Testes unitários (xUnit + NSubstitute + Coverlet)
 │   ├── Domain/
+│   │   ├── EntidadesDominioTests.cs
 │   │   └── EventoAulaTests.cs
 │   ├── Security/
 │   │   ├── ConfiguracaoProxyReversoTests.cs
@@ -161,9 +168,13 @@ OlharPresente/
 │   │   └── ValidadorImagemUploadTests.cs
 │   └── UseCases/
 │       ├── CadastrarBiometriaUseCaseTests.cs
+│       ├── CriarEventoAulaUseCaseTests.cs
 │       ├── DescartarBiometriasExpiradasUseCaseTests.cs
+│       ├── InscricaoUseCasesTests.cs
+│       ├── LoginUseCaseTests.cs
 │       ├── RealizarCheckInFacialUseCaseTests.cs
 │       ├── RealizarCheckInManualUseCaseTests.cs
+│       ├── RegistrarAdministradorUseCaseTests.cs
 │       ├── RegistrarUsuarioUseCaseTests.cs
 │       └── RevogarBiometriaUseCaseTests.cs
 ├── vision-service/                  # Microserviço Python de visão computacional (FastAPI + InsightFace)
@@ -208,15 +219,21 @@ OlharPresente/
             │       ├── biometria.service.ts
             │       ├── checkin.service.ts
             │       ├── eventos.service.ts
-            │       └── presenca-signalr.service.ts
+            │       ├── presenca-signalr.service.ts
+            │       └── tema.service.ts
+            ├── shared/
+            │   └── botao-tema.component.ts
             └── features/
                 ├── admin/
                 │   └── painel-admin.component.ts
                 ├── autenticacao/
-                │   └── autenticacao.component.ts
+                │   ├── autenticacao.component.ts
+                │   ├── cadastro-administrador.component.ts
+                │   └── cadastro-participante.component.ts
                 ├── participante/
                 │   └── portal-participante.component.ts
                 └── totem/
+                    ├── detector-aproximacao.ts
                     └── totem-portaria.component.ts
 ```
 
@@ -432,18 +449,20 @@ Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os princ
 - **`DescartarBiometriasExpiradasUseCaseTests`** (2 cenários): descarte automático de vetores vencidos com registro de auditoria `DescartadoPorRetencao` e comportamento no-op quando não há registros expirados.
 - **`RealizarCheckInFacialUseCaseTests`** (6 cenários): bloqueio quando o evento não está `EmAndamento`, rosto não reconhecido/não inscrito, registro de presença com notificação em tempo real, idempotência prévia, bloqueio para inscrição cancelada e tratamento idempotente de corrida concorrente (`ConflitoUnicidadeException`) sem renotificação.
 - **`RealizarCheckInManualUseCaseTests`** (3 cenários): registro manual com operador e notificação em tempo real, idempotência quando já há presença e tratamento idempotente de corrida concorrente (`ConflitoUnicidadeException`) sem duplicar notificação.
-- **`EventoAulaTests`** (4 cenários): reabertura de evento encerrado dentro da janela de tolerância, bloqueio de reabertura após expiração do prazo, bloqueio de exclusão antes do encerramento e validação do limite máximo de caracteres na descrição.
-- **`RegistrarUsuarioUseCaseTests`** (3 cenários): garantia de que payloads tentando enviar `"perfil": 1` no cadastro público sempre criam conta `Participante`, promoção auditável por administrador e bloqueio de autodegradação administrativa.
+- **`EventoAulaTests`** e **`EntidadesDominioTests`**: tolerâncias `Tol. Antes` / `Tol. Depois`, normalização UTC, bloqueio de início após expiração, reabertura no prazo e reabertura manual por tempo determinado (`1..1440` min), exclusão protegida e invariantes de `Usuario`, `BiometriaFacial`, `Inscricao` e `RegistroPresenca`.
+- **`RegistrarUsuarioUseCaseTests`**, **`RegistrarAdministradorUseCaseTests`** e **`LoginUseCaseTests`**: garantia de que o cadastro público sempre cria `Participante`, validação em tempo constante do código administrativo (`CADASTRO_ADMIN_CODIGO`), login válido/inválido/inativo, promoção auditável por administrador e bloqueio de autodegradação administrativa.
+- **`CriarEventoAulaUseCaseTests`** e **`InscricaoUseCasesTests`**: criação de eventos, controle de `CapacidadeMaxima`, bloqueio de inscrição/cancelamento após expiração e reativação de inscrição previamente cancelada sem duplicidade.
 - **`ValidadorConfiguracaoSegurancaTests`** (6 cenários): fail-fast em produção contra chave JWT padrão, senha padrão do banco, CORS vazio ou curinga `*`, chave JWT curta (< 32 bytes) e combinação/normalização de origens CORS.
 - **`ConfiguracaoProxyReversoTests`** (4 cenários): parsing e fail-fast para IPs (`ProxiesConfiaveisCsv`) e redes CIDR (`RedesConfiaveisCsv`) usadas em `ForwardedHeaders`.
 - **`ValidadorImagemUploadTests`** (12 cenários): imagem vazia, payload acima de 5 MB (`PayloadMuitoGrandeException`), MIME não permitido, texto disfarçado de JPEG, divergência entre *magic bytes* e `Content-Type`, além da aceitação e rebobinamento do stream para JPEG, PNG e WebP válidos.
 - **`vision-service/tests/test_validacao_e_limites.py`** (9 cenários em `pytest`): bloqueio pré-decodificação de *decompression bomb* e imagem abaixo do mínimo, redimensionamento acima de `1280 px`, HTTP `413` por tamanho, HTTP `400` por *magic bytes*/MIME/vazio, HTTP `504` por timeout de inferência, HTTP `503` por saturação de concorrência e sucesso `200` com PNG válido.
-- **`OlharPresente.TestesIntegracao` (`FluxosSegurancaEConcorrenciaTests`)** (5 cenários E2E contra PostgreSQL + `pgvector`):
-  - Cadastro público tentando `"perfil": 1` cria `Participante` e recebe `403 Forbidden` em rotas administrativas.
+- **`OlharPresente.TestesIntegracao` (`FluxosSegurancaEConcorrenciaTests`)** (11 cenários E2E contra PostgreSQL + `pgvector`):
+  - Cadastro público tentando `"perfil": 1` cria `Participante` e recebe `403 Forbidden` em rotas administrativas; cadastro administrativo com código inválido falha (`422`) e com código válido libera acesso admin (`201` + `200` em `/api/eventos/gerenciar`).
   - Promoção por `Administrador` atualiza o perfil e persiste registro em `auditoria_alteracao_perfil`.
   - Ciclo biométrico completo (`GET /termo-atual`, rejeição de JPEG falso com `422`, cadastro, revogação física e verificação de `GET /minha-auditoria` com `Concedido` + `Revogado`).
-  - **8 requisições simultâneas** de check-in manual contra a constraint única `IX_registros_presenca_inscricao_id`: todas respondem `200 OK` (`1` nova + `7` idempotentes), `1` linha no PostgreSQL e `1` notificação SignalR.
-  - **6 requisições simultâneas** de check-in facial (`multipart/form-data` + busca vetorial `pgvector`): todas respondem `200 OK` (`1` nova + `5` idempotentes), `1` linha no PostgreSQL e `1` notificação SignalR.
+  - **8 requisições simultâneas** de check-in manual e **6 requisições simultâneas** de check-in facial contra a constraint única no PostgreSQL (`1` nova + idempotentes, `1` linha e `1` notificação SignalR).
+  - Tolerâncias `Tol. Antes`/`Tol. Depois` no check-in, encerramento automático, reabertura manual temporária (`PATCH /reabrir-temporariamente`), **6 inscrições simultâneas competindo por 2 vagas** (`SELECT ... FOR UPDATE`), login/health/presenças/PDF real (`%PDF-`)/exclusão protegida e idempotência do `DemoSeed`.
+- **Frontend Angular (`Vitest` — `36` testes em `13` arquivos)**: guards (`authGuard`/`adminGuard`), `jwtInterceptor`, serviços core (`Auth`, `Eventos`, `Biometria`, `CheckIn`, `Tema`), login unificado, cadastros independentes de Participante e Administrador, Portal do Participante (incluindo os 3 passos biométricos), Painel Admin (gestão, janela, reabertura temporária) e Totem (captura automática por aproximação, `10` últimas presenças em ordem decrescente e orientação ao atendente).
 
 ---
 
@@ -562,8 +581,8 @@ Em ambiente `Development` (`appsettings.Development.json` e `docker-compose.over
 - [x] Telas e rotas do frontend web: autenticação (`/login`), portal do participante com webcam LGPD (`/participante`), painel administrativo (`/admin`) e janela independente do Totem com banner, cor de fundo com contraste automático WCAG e fechamento automático no prazo (`/totem/:eventoId`)
 - [x] Dockerização completa do frontend (`frontend/Dockerfile`, `nginx.conf` e serviço `frontend-angular` no `docker-compose.yml`)
 - [x] Endurecimento de segurança e prontidão para produção: bloqueio de elevação de privilégio no cadastro público, bootstrap/promoção com auditoria persistente (`auditoria_alteracao_perfil`), validação *fail-fast* de segredos, separação `dev`/`prod` no Docker Compose (limites de container, `ForwardedHeaders` parametrizável, `/health`, Swagger/OpenAPI desabilitados e portas internas fechadas em produção), frontend com `environment.prod.ts` e proxy `/api` + `/hubs` no Nginx com headers HTTP de segurança, limites de upload/dimensões/*magic bytes*/rate limiting/concorrência/timeout, idempotência sob concorrência no check-in (`23505`), governança biométrica LGPD com `GET /api/biometria/minha-auditoria` ([`docs/GOVERNANCA_BIOMETRIA_LGPD.md`](docs/GOVERNANCA_BIOMETRIA_LGPD.md)) e runbook operacional ([`docs/IMPLANTACAO_PRODUCAO.md`](docs/IMPLANTACAO_PRODUCAO.md))
-- [x] Cobertura de testes automatizados validada em todas as camadas: backend `.NET` (`46` testes unitários xUnit + `5` testes E2E de integração contra PostgreSQL/pgvector), `vision-service` (`9` testes `pytest`) e frontend Angular (`2` testes Vitest + build de produção sem warnings nem referências a `localhost`)
-- [x] Modernização visual e de usabilidade do frontend: tokens CSS globais em `styles.scss`, área de trabalho clara suave acessível (`focus-visible`, `aria-live`, `prefers-reduced-motion`), guia visual em 3 passos no portal biométrico, Totem/Tablet com tema escuro suave padrão + contraste WCAG completo + alvos de toque `>= 56 px` + auto-rearme seguro + alternância **Modo Atendente / Autoatendimento**, PWA instalável (`manifest.webmanifest`, ícones e `sw.js` sem cache sensível) e validação visual responsiva (desktop, tablet retrato e tablet paisagem)
+- [x] Cobertura de testes automatizados validada em todas as camadas: backend `.NET` (`76` testes unitários xUnit + `11` testes E2E de integração contra PostgreSQL/pgvector), `vision-service` (`9` testes `pytest`) e frontend Angular (`36` testes Vitest em `13` arquivos + build de produção sem warnings nem referências a `localhost`)
+- [x] Modernização visual, áreas independentes de cadastro (`/cadastro/participante` e `/cadastro/administrador`) com login unificado (`/login`), Light/Dark Mode, **Desfazer Inscrição**, **Reabrir +Tempo**, **Seed Demo** (`1` admin, `120` participantes, `3` eventos) e **Totem de Autoatendimento** com captura automática por aproximação, nome em destaque e `10` últimas presenças em ordem decrescente
 - [ ] Validação institucional (DPO/Jurídico), testes em campo com tablets/iluminação reais e execução do checklist de implantação no servidor de produção final
 
 ---
