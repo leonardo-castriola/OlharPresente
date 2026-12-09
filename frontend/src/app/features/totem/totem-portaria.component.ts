@@ -320,7 +320,7 @@ interface CameraDispositivo {
                             </span>
                             @if (emCooldown()) {
                               <div class="trilha-cooldown">
-                                <div class="barra-cooldown"></div>
+                                <div class="barra-cooldown" [style.animation-duration.s]="cooldownAutoatendimentoSeg()"></div>
                               </div>
                             }
                           </div>
@@ -331,7 +331,7 @@ interface CameraDispositivo {
                             <span class="overlay-subtitulo">Escaneie o QR Code ao lado ou procure o atendente</span>
                             @if (emCooldown()) {
                               <div class="trilha-cooldown">
-                                <div class="barra-cooldown"></div>
+                                <div class="barra-cooldown" [style.animation-duration.s]="cooldownAutoatendimentoSeg()"></div>
                               </div>
                             }
                           </div>
@@ -751,6 +751,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   readonly modoOperacao = signal<'atendente' | 'autoatendimento'>('atendente');
   readonly emTelaCheia = signal(false);
   readonly somAtivo = signal(true);
+  readonly cooldownAutoatendimentoSeg = signal<number>(4);
   readonly painelOperadorAberto = signal(false);
   readonly bannerOcultoAtendente = signal(false);
   readonly autoCapturaAtendente = signal(false);
@@ -892,6 +893,11 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
       } else {
         this.pararDeteccaoAutomatica();
       }
+    } else if (ev.key === 'olhar_presente_totem_som') {
+      this.somAtivo.set(ev.newValue !== '0');
+    } else if (ev.key === this.chaveCooldownStorage(this.eventoIdAtual)) {
+      const seg = Number(ev.newValue);
+      this.cooldownAutoatendimentoSeg.set(seg === 3 || seg === 6 ? seg : 4);
     } else if (ev.key === this.chaveEventoAtualizadoStorage(this.eventoIdAtual)) {
       this.recarregarDadosEvento(this.eventoIdAtual);
     }
@@ -1326,19 +1332,20 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     this.emCooldown.set(true);
     this.aproximacaoDetectada.set(false);
 
-    // No autoatendimento dá tempo (4s) para o participante ler o nome e sair da frente da câmera
-    const cooldownMs = this.ehAutoatendimento() ? 4000 : 2000;
+    // No autoatendimento respeita o intervalo configurado (3s/4s/6s) para leitura e troca na fila
+    const cooldownMs = this.ehAutoatendimento() ? this.cooldownAutoatendimentoSeg() * 1000 : 2000;
     this.timerCooldown = setTimeout(() => {
       this.emCooldown.set(false);
       this.timerCooldown = null;
     }, cooldownMs);
 
-    // Rearme automático (6s) limpa o feedback anterior e retorna à tela de espera
+    // Rearme automático limpa o feedback anterior e retorna à tela de espera
+    const rearmeMs = Math.max(6000, cooldownMs + 2000);
     this.timerRearme = setTimeout(() => {
       this.ultimoResultadoCheckIn.set(null);
       this.mensagemErro.set(null);
       this.timerRearme = null;
-    }, 6000);
+    }, rearmeMs);
   }
 
   private iniciarDeteccaoAutomatica(): void {
@@ -1615,6 +1622,10 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     return `olhar_presente_totem_modo_${eventoId}`;
   }
 
+  private chaveCooldownStorage(eventoId: string): string {
+    return `olhar_presente_totem_cooldown_${eventoId}`;
+  }
+
   private chaveEventoAtualizadoStorage(eventoId: string): string {
     return `olhar_presente_totem_atualizado_${eventoId}`;
   }
@@ -1677,6 +1688,8 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     this.modoOperacao.set(modoSalvo === 'autoatendimento' ? 'autoatendimento' : 'atendente');
     const somSalvo = localStorage.getItem('olhar_presente_totem_som');
     this.somAtivo.set(somSalvo !== '0');
+    const cooldownSalvo = Number(localStorage.getItem(this.chaveCooldownStorage(eventoId)));
+    this.cooldownAutoatendimentoSeg.set(cooldownSalvo === 3 || cooldownSalvo === 6 ? cooldownSalvo : 4);
     this.bannerOcultoAtendente.set(localStorage.getItem('olhar_presente_totem_ocultar_banner') === '1');
     this.cameraSelecionadaId.set(localStorage.getItem('olhar_presente_totem_camera_id') ?? '');
   }
