@@ -1,5 +1,13 @@
 export type EstadoDeteccaoAproximacao = 'vazio' | 'aproximando' | 'capturar';
 
+export interface ResultadoQualidadeFrame {
+  ok: boolean;
+  motivo?: 'escuro' | 'muito_claro' | 'desfocado';
+  mensagem?: string;
+  luminanciaMedia: number;
+  nitidez: number;
+}
+
 /**
  * Detector leve client-side de aproximação e estabilidade na região central da câmera.
  * Evita enviar requisições em loop quando o totem de autoatendimento está vazio.
@@ -124,4 +132,75 @@ export function extrairLuminanciasRoiCentral(imageData: ImageData): Uint8Array {
   }
 
   return resultado;
+}
+
+/**
+ * Avalia iluminação e nitidez (gradiente Laplaciano médio) na ROI central antes de enviar ao servidor.
+ * Evita chamadas desnecessárias com frames muito escuros, estourados ou borrados pelo movimento.
+ */
+export function avaliarQualidadeRoiCentral(
+  luminancias: Uint8Array,
+  larguraRoi: number,
+  alturaRoi: number
+): ResultadoQualidadeFrame {
+  if (luminancias.length === 0 || larguraRoi < 3 || alturaRoi < 3) {
+    return { ok: true, luminanciaMedia: 128, nitidez: 10 };
+  }
+
+  let somaLum = 0;
+  for (let i = 0; i < luminancias.length; i++) {
+    somaLum += luminancias[i];
+  }
+  const luminanciaMedia = somaLum / luminancias.length;
+
+  let somaLaplaciano = 0;
+  let contagem = 0;
+  for (let y = 1; y < alturaRoi - 1; y++) {
+    const linha = y * larguraRoi;
+    for (let x = 1; x < larguraRoi - 1; x++) {
+      const idx = linha + x;
+      const lap = Math.abs(
+        4 * luminancias[idx] -
+          luminancias[idx - 1] -
+          luminancias[idx + 1] -
+          luminancias[idx - larguraRoi] -
+          luminancias[idx + larguraRoi]
+      );
+      somaLaplaciano += lap;
+      contagem++;
+    }
+  }
+  const nitidez = contagem > 0 ? somaLaplaciano / contagem : 10;
+
+  if (luminanciaMedia < 42) {
+    return {
+      ok: false,
+      motivo: 'escuro',
+      mensagem: 'Ambiente escuro — aproxime-se de um ponto iluminado',
+      luminanciaMedia,
+      nitidez
+    };
+  }
+
+  if (luminanciaMedia > 238) {
+    return {
+      ok: false,
+      motivo: 'muito_claro',
+      mensagem: 'Muita luz atrás de você — ajuste a posição do rosto',
+      luminanciaMedia,
+      nitidez
+    };
+  }
+
+  if (nitidez < 3.5) {
+    return {
+      ok: false,
+      motivo: 'desfocado',
+      mensagem: 'Imagem desfocada — mantenha o rosto firme por um instante',
+      luminanciaMedia,
+      nitidez
+    };
+  }
+
+  return { ok: true, luminanciaMedia, nitidez };
 }
