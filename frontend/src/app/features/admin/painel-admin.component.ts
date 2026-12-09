@@ -104,145 +104,160 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
 
       @if (secaoAtiva() === 'eventos') {
       <div class="grade-admin">
-        <!-- COLUNA ESQUERDA: LISTA COMPACTA DE EVENTOS COM BUSCA -->
+        <!-- FAIXA SUPERIOR: EVENTOS CADASTRADOS EM GRADE HORIZONTAL -->
         <section class="coluna-eventos">
-          <div class="card">
-            <div class="topo-lista-eventos">
+          <div class="card card-eventos-topo">
+            <div class="topo-lista-eventos" [class.recolhido]="listaEventosRecolhida()">
               <h3>Eventos Cadastrados ({{ eventos().length }})</h3>
-            </div>
-            <div class="busca-eventos">
-              <input
-                type="search"
-                [ngModel]="buscaEventos()"
-                (ngModelChange)="buscaEventos.set($event)"
-                aria-label="Buscar eventos por título, local ou palestrante"
-                placeholder="Buscar título, local ou palestrante..." />
-              @if (buscaEventos()) {
-                <button type="button" class="btn-limpar-busca" aria-label="Limpar busca" (click)="buscaEventos.set('')">×</button>
-              }
-            </div>
-            <div class="filtros-status" role="group" aria-label="Filtrar eventos por status">
-              <button
-                type="button"
-                class="pill-filtro"
-                [class.ativo]="filtroStatus() === 'todos'"
-                (click)="filtroStatus.set('todos')">
-                Todos
-              </button>
-              <button
-                type="button"
-                class="pill-filtro"
-                [class.ativo]="filtroStatus() === 'abertos'"
-                (click)="filtroStatus.set('abertos')">
-                Abertos
-              </button>
-              <button
-                type="button"
-                class="pill-filtro"
-                [class.ativo]="filtroStatus() === 'agendados'"
-                (click)="filtroStatus.set('agendados')">
-                Agendados
-              </button>
-              <button
-                type="button"
-                class="pill-filtro"
-                [class.ativo]="filtroStatus() === 'encerrados'"
-                (click)="filtroStatus.set('encerrados')">
-                Encerrados
-              </button>
-            </div>
-            @if (eventosFiltrados().length === 0) {
-              <div class="estado-vazio">
-                <p>
-                  {{ eventos().length === 0
-                    ? 'Nenhum evento cadastrado ainda. Clique em "+ Novo Evento" no menu superior para criar o primeiro.'
-                    : 'Nenhum evento encontrado para os filtros informados.' }}
-                </p>
-                @if (eventos().length > 0 && (buscaEventos() || filtroStatus() !== 'todos')) {
-                  <button type="button" class="btn-link" (click)="limparFiltrosEventos()">
-                    Limpar filtros
+
+              <div class="controles-lista-eventos">
+                <div class="busca-eventos">
+                  <input
+                    type="search"
+                    [ngModel]="buscaEventos()"
+                    (ngModelChange)="buscaEventos.set($event)"
+                    aria-label="Buscar eventos por título, local ou palestrante"
+                    placeholder="Buscar título, local ou palestrante..." />
+                  @if (buscaEventos()) {
+                    <button type="button" class="btn-limpar-busca" aria-label="Limpar busca" (click)="buscaEventos.set('')">×</button>
+                  }
+                </div>
+
+                <div class="filtros-status" role="group" aria-label="Filtrar eventos por status">
+                  <button
+                    type="button"
+                    class="pill-filtro"
+                    [class.ativo]="filtroStatus() === 'todos'"
+                    (click)="filtroStatus.set('todos')">
+                    Todos
                   </button>
-                }
+                  <button
+                    type="button"
+                    class="pill-filtro"
+                    [class.ativo]="filtroStatus() === 'abertos'"
+                    (click)="filtroStatus.set('abertos')">
+                    Abertos
+                  </button>
+                  <button
+                    type="button"
+                    class="pill-filtro"
+                    [class.ativo]="filtroStatus() === 'agendados'"
+                    (click)="filtroStatus.set('agendados')">
+                    Agendados
+                  </button>
+                  <button
+                    type="button"
+                    class="pill-filtro"
+                    [class.ativo]="filtroStatus() === 'encerrados'"
+                    (click)="filtroStatus.set('encerrados')">
+                    Encerrados
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  class="btn-recolher-lista"
+                  [attr.aria-expanded]="!listaEventosRecolhida()"
+                  (click)="alternarListaEventos()">
+                  {{ listaEventosRecolhida() ? '▾ Expandir' : '▴ Recolher' }}
+                </button>
               </div>
-            } @else {
-              <div class="lista-eventos lista-eventos-scroll">
-                @for (ev of eventosFiltrados(); track ev.id) {
-                  <div
-                    class="item-evento"
-                    tabindex="0"
-                    role="button"
-                    [attr.aria-pressed]="eventoSelecionado()?.id === ev.id"
-                    [class.selecionado]="eventoSelecionado()?.id === ev.id"
-                    (click)="selecionarEvento(ev)"
-                    (keydown.enter)="selecionarEvento(ev)"
-                    (keydown.space)="$event.preventDefault(); selecionarEvento(ev)">
-                    <div>
-                      <strong>{{ ev.titulo }}</strong>
-                      <p class="meta">
-                        {{ ev.dataHoraInicio | date: 'dd/MM HH:mm' }} às {{ ev.dataHoraFim | date: 'HH:mm' }} • {{ ev.local }}
-                        @if (ev.apresentador) {
-                          • {{ ev.apresentador }}
-                        }
-                      </p>
-                      <p class="meta">
-                        {{ ev.totalInscritos }} / {{ ev.capacidadeMaxima }} vagas •
-                        Tol. -{{ ev.toleranciaMinutosAntes }}/+{{ ev.toleranciaMinutosDepois }} min
-                      </p>
-                      <div class="ocupacao-linha" [attr.aria-label]="'Ocupação: ' + percentualVagas(ev) + '%'">
-                        <div class="ocupacao-trilha">
+            </div>
+
+            @if (!listaEventosRecolhida()) {
+              @if (eventosFiltrados().length === 0) {
+                <div class="estado-vazio">
+                  <p>
+                    {{ eventos().length === 0
+                      ? 'Nenhum evento cadastrado ainda. Clique em "+ Novo Evento" no menu superior para criar o primeiro.'
+                      : 'Nenhum evento encontrado para os filtros informados.' }}
+                  </p>
+                  @if (eventos().length > 0 && (buscaEventos() || filtroStatus() !== 'todos')) {
+                    <button type="button" class="btn-link" (click)="limparFiltrosEventos()">
+                      Limpar filtros
+                    </button>
+                  }
+                </div>
+              } @else {
+                <div class="lista-eventos-grade">
+                  @for (ev of eventosFiltrados(); track ev.id) {
+                    <div
+                      class="item-evento"
+                      tabindex="0"
+                      role="button"
+                      [attr.aria-pressed]="eventoSelecionado()?.id === ev.id"
+                      [class.selecionado]="eventoSelecionado()?.id === ev.id"
+                      (click)="selecionarEvento(ev)"
+                      (keydown.enter)="selecionarEvento(ev)"
+                      (keydown.space)="$event.preventDefault(); selecionarEvento(ev)">
+                      <div class="corpo-card-evento">
+                        <strong class="titulo-card-evento">{{ ev.titulo }}</strong>
+                        <p class="meta meta-card-evento">
+                          {{ ev.dataHoraInicio | date: 'dd/MM HH:mm' }}–{{ ev.dataHoraFim | date: 'HH:mm' }} • {{ ev.local }}
+                          @if (ev.apresentador) {
+                            • {{ ev.apresentador }}
+                          }
+                        </p>
+                        <div class="ocupacao-topo">
+                          <span class="meta">{{ ev.totalInscritos }} / {{ ev.capacidadeMaxima }} vagas</span>
+                          <span class="ocupacao-pct" [attr.data-nivel]="nivelOcupacao(ev)">{{ percentualVagas(ev) }}%</span>
+                        </div>
+                        <div class="ocupacao-trilha" [attr.aria-label]="'Ocupação: ' + percentualVagas(ev) + '%'">
                           <div
                             class="ocupacao-barra"
                             [style.width.%]="percentualVagas(ev)"
                             [attr.data-nivel]="nivelOcupacao(ev)"></div>
                         </div>
-                        <span class="ocupacao-pct" [attr.data-nivel]="nivelOcupacao(ev)">{{ percentualVagas(ev) }}%</span>
                       </div>
-                      <span class="status-badge" [attr.data-status]="ev.status">
-                        @if (ev.status === EnumStatusEvento.EmAndamento) {
-                          <span class="status-dot" aria-hidden="true"></span>
-                        }
-                        {{ obterNomeStatus(ev.status) }}
-                      </span>
-                    </div>
 
-                    <div class="acoes-status" (click)="$event.stopPropagation()">
-                      @if (ev.status === EnumStatusEvento.Agendado) {
-                        <button
-                          type="button"
-                          class="btn-iniciar"
-                          [disabled]="prazoEventoExpirado(ev)"
-                          [title]="prazoEventoExpirado(ev) ? 'Prazo limite de validação deste evento já expirou' : 'Abrir portaria para check-in'"
-                          (click)="iniciarEvento(ev)">
-                          Abrir Portaria
-                        </button>
-                      }
-                      @if (ev.status === EnumStatusEvento.EmAndamento) {
-                        <button type="button" class="btn-encerrar" (click)="encerrarEvento(ev)">
-                          Encerrar
-                        </button>
-                      }
-                      @if (ev.status === EnumStatusEvento.Encerrado && podeReabrirEvento(ev)) {
-                        <button type="button" class="btn-reabrir" (click)="reabrirEvento(ev)">
-                          Reabrir
-                        </button>
-                      } @else if (ev.status === EnumStatusEvento.Encerrado) {
-                        <button
-                          type="button"
-                          class="btn-reabrir"
-                          title="Reabrir evento manualmente por tempo determinado após o término do prazo"
-                          (click)="abrirReaberturaNoPainel(ev)">
-                          Reabrir +Tempo
-                        </button>
-                      }
+                      <div class="rodape-card-evento">
+                        <span class="status-badge" [attr.data-status]="ev.status">
+                          @if (ev.status === EnumStatusEvento.EmAndamento) {
+                            <span class="status-dot" aria-hidden="true"></span>
+                          }
+                          {{ obterNomeStatus(ev.status) }}
+                        </span>
+
+                        <div class="acoes-status" (click)="$event.stopPropagation()">
+                          @if (ev.status === EnumStatusEvento.Agendado) {
+                            <button
+                              type="button"
+                              class="btn-iniciar"
+                              [disabled]="prazoEventoExpirado(ev)"
+                              [title]="prazoEventoExpirado(ev) ? 'Prazo limite de validação deste evento já expirou' : 'Abrir portaria para check-in'"
+                              (click)="iniciarEvento(ev)">
+                              Abrir Portaria
+                            </button>
+                          }
+                          @if (ev.status === EnumStatusEvento.EmAndamento) {
+                            <button type="button" class="btn-encerrar" (click)="encerrarEvento(ev)">
+                              Encerrar
+                            </button>
+                          }
+                          @if (ev.status === EnumStatusEvento.Encerrado && podeReabrirEvento(ev)) {
+                            <button type="button" class="btn-reabrir" (click)="reabrirEvento(ev)">
+                              Reabrir
+                            </button>
+                          } @else if (ev.status === EnumStatusEvento.Encerrado) {
+                            <button
+                              type="button"
+                              class="btn-reabrir"
+                              title="Reabrir evento manualmente por tempo determinado após o término do prazo"
+                              (click)="abrirReaberturaNoPainel(ev)">
+                              Reabrir +Tempo
+                            </button>
+                          }
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                }
-              </div>
+                  }
+                </div>
+              }
             }
           </div>
         </section>
 
-        <!-- COLUNA DIREITA: MODO TOTEM + LISTA DE PRESENÇA EM TEMPO REAL -->
+        <!-- ÁREA PRINCIPAL ABAIXO: PORTARIA, TOTEM E LISTA DE PRESENÇA EM LARGURA TOTAL -->
         <section class="coluna-operacao">
           @if (eventoSelecionado(); as evento) {
             <div class="card">
@@ -318,7 +333,11 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
               </div>
 
               <!-- SUB-ABAS INTERNAS DO EVENTO SELECIONADO -->
-              <div class="sub-abas-evento" role="tablist" aria-label="Seções do evento selecionado">
+              <div
+                class="sub-abas-evento"
+                [class.sem-conteudo-aba]="subAbaEvento() === 'presencas'"
+                role="tablist"
+                aria-label="Seções do evento selecionado">
                 <button
                   type="button"
                   role="tab"
@@ -553,8 +572,8 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
               }
             </div>
 
-            <!-- LISTA DE INSCRITOS E PRESENTES -->
-            @if (subAbaEvento() === 'portaria' || subAbaEvento() === 'presencas') {
+            <!-- LISTA DE INSCRITOS E PRESENTES (SOMENTE NA ABA LISTA DE PRESENÇA) -->
+            @if (subAbaEvento() === 'presencas') {
               <app-lista-presenca
                 [inscritos]="inscritos()"
                 [tituloEvento]="evento.titulo"
@@ -568,7 +587,7 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
           } @else {
             <div class="card">
               <div class="estado-vazio">
-                <p>Selecione um evento à esquerda para abrir o terminal de portaria e acompanhar as presenças em tempo real.</p>
+                <p>Selecione um evento acima para abrir o terminal de portaria e acompanhar as presenças em tempo real.</p>
               </div>
             </div>
           }
@@ -752,9 +771,8 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
     .admin-container { max-width: 1320px; margin: 0 auto; padding: 1.5rem; }
     .topo { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid var(--cor-borda); margin-bottom: 1rem; }
     .topo h2 { margin: 0 0 0.25rem; color: var(--cor-texto-principal); }
-    .grade-admin { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
-    @media (max-width: 980px) { .grade-admin { grid-template-columns: 1fr; } }
-    .coluna-eventos, .coluna-operacao { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+    .grade-admin { display: flex; flex-direction: column; gap: 1.25rem; }
+    .coluna-eventos, .coluna-operacao { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
     .card { overflow: hidden; }
     .card h3 { margin-top: 0; font-size: 1.1rem; color: var(--cor-texto-principal); }
     .formulario { display: flex; flex-direction: column; gap: 0.85rem; }
@@ -767,22 +785,27 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
     .campo-invalido { border-color: var(--cor-erro); background: var(--cor-erro-fundo); }
     .linha-dupla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
     .linha-tripla { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
-    .lista-eventos { display: flex; flex-direction: column; gap: 0.65rem; }
-    .item-evento { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; padding: 0.85rem; border: 1px solid var(--cor-borda); border-radius: var(--raio-md); cursor: pointer; background: var(--cor-superficie); transition: border-color var(--transicao-rapida), background-color var(--transicao-rapida); }
-    .item-evento > div:first-child { flex: 1; min-width: 0; }
+    .lista-eventos-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 0.75rem; max-height: 390px; overflow-y: auto; padding: 0.15rem; scrollbar-width: thin; }
+    .item-evento { display: flex; flex-direction: column; justify-content: space-between; gap: 0.65rem; padding: 0.85rem; border: 1px solid var(--cor-borda); border-radius: var(--raio-md); cursor: pointer; background: var(--cor-superficie-suave); transition: border-color var(--transicao-rapida), background-color var(--transicao-rapida), box-shadow var(--transicao-rapida); }
+    .corpo-card-evento { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+    .titulo-card-evento { font-size: 0.92rem; line-height: 1.3; color: var(--cor-texto-principal); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .meta-card-evento { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ocupacao-topo { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: 0.2rem; }
+    .ocupacao-topo .meta { margin: 0; }
+    .rodape-card-evento { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding-top: 0.2rem; }
     .acoes-status { flex-shrink: 0; }
-    .item-evento:hover { border-color: var(--cor-primaria-borda); background: var(--cor-superficie-suave); }
-    .item-evento.selecionado { border-color: var(--cor-primaria); background: var(--cor-primaria-suave); }
+    .item-evento:hover { border-color: var(--cor-primaria-borda); background: var(--cor-superficie-elevada); }
+    .item-evento.selecionado { border-color: var(--cor-primaria); background: var(--cor-primaria-suave); box-shadow: 0 0 0 1px var(--cor-primaria), 0 8px 20px rgba(37, 99, 235, 0.16); }
     .meta { margin: 0.2rem 0; font-size: 0.8rem; color: var(--cor-texto-suave); }
     .status-badge { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 700; padding: 0.18rem 0.5rem; border-radius: var(--raio-pill); background: var(--cor-superficie-elevada); color: var(--cor-texto-secundario); }
     .status-badge[data-status="2"] { background: #dcfce7; color: var(--cor-sucesso-hover); }
     .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cor-sucesso); flex-shrink: 0; }
-    .ocupacao-linha { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0 0.4rem; }
-    .ocupacao-trilha { flex: 1; height: 5px; border-radius: var(--raio-pill); background: var(--cor-superficie-elevada); overflow: hidden; }
+    .ocupacao-trilha { width: 100%; height: 5px; border-radius: var(--raio-pill); background: var(--cor-superficie-elevada); overflow: hidden; }
     .ocupacao-barra { height: 100%; border-radius: var(--raio-pill); background: #10b981; transition: width 0.25s ease; }
     .ocupacao-barra[data-nivel="medio"] { background: #3b82f6; }
     .ocupacao-barra[data-nivel="alto"] { background: #f59e0b; }
-    .ocupacao-pct { font-size: 0.72rem; font-weight: 700; color: var(--cor-texto-suave); min-width: 2.1rem; text-align: right; }
+    .ocupacao-pct { font-size: 0.74rem; font-weight: 700; color: var(--cor-texto-suave); }
+    .ocupacao-pct[data-nivel="medio"] { color: var(--cor-info-texto); }
     .ocupacao-pct[data-nivel="alto"] { color: var(--cor-aviso-texto); }
     .btn-iniciar { background: var(--cor-sucesso); color: #fff; border: none; padding: 0.42rem 0.7rem; border-radius: var(--raio-sm); font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .btn-iniciar:hover:not(:disabled) { background: var(--cor-sucesso-hover); }
@@ -803,6 +826,10 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
     .btn-acao-neutra { background: var(--cor-superficie-suave); color: var(--cor-texto-principal); border: 1px solid var(--cor-borda-forte); padding: 0.45rem 0.75rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
     .btn-acao-neutra:hover:not(:disabled) { background: var(--cor-superficie-elevada); border-color: var(--cor-primaria-borda); }
     .sub-abas-evento { display: flex; gap: 0.35rem; flex-wrap: wrap; border-bottom: 1px solid var(--cor-borda); margin-bottom: 1rem; padding-bottom: 0.5rem; }
+    .sub-abas-evento.sem-conteudo-aba { margin-bottom: 0; border-bottom: none; padding-bottom: 0; }
+    .controles-reabertura { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; margin-top: 0.65rem; }
+    .campo-minutos { flex-direction: row; align-items: center; gap: 0.35rem; }
+    .campo-minutos input { width: 74px; min-height: 36px; padding: 0.35rem 0.5rem; }
     .sub-aba-btn { display: inline-flex; align-items: center; gap: 0.35rem; background: transparent; border: 1px solid transparent; color: var(--cor-texto-secundario); padding: 0.42rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.83rem; font-weight: 600; cursor: pointer; }
     .sub-aba-btn:hover { background: var(--cor-superficie-suave); color: var(--cor-texto-principal); }
     .sub-aba-btn.ativa { background: var(--cor-primaria-suave); color: var(--cor-info-texto); border-color: var(--cor-primaria-borda); }
@@ -842,17 +869,19 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
     .menu-h-btn.ativo { background: var(--cor-primaria); color: #fff; }
     .menu-h-badge { font-size: 0.74rem; padding: 0.08rem 0.45rem; border-radius: var(--raio-pill); background: rgba(148, 163, 184, 0.22); color: inherit; }
     .menu-h-btn.ativo .menu-h-badge { background: rgba(255, 255, 255, 0.24); }
-    .topo-lista-eventos { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.65rem; }
-    .topo-lista-eventos h3 { margin: 0; }
-    .busca-eventos { position: relative; margin-bottom: 0.55rem; }
-    .busca-eventos input { padding-right: 2rem; min-height: 38px; font-size: 0.86rem; }
+    .topo-lista-eventos { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
+    .topo-lista-eventos.recolhido { margin-bottom: 0; }
+    .topo-lista-eventos h3 { margin: 0; white-space: nowrap; }
+    .controles-lista-eventos { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; flex: 1; justify-content: flex-end; }
+    .busca-eventos { position: relative; flex: 1 1 220px; max-width: 300px; }
+    .busca-eventos input { padding-right: 2rem; min-height: 36px; font-size: 0.84rem; }
     .btn-limpar-busca { position: absolute; right: 0.4rem; top: 50%; transform: translateY(-50%); border: none; background: transparent; color: var(--cor-texto-suave); font-size: 1.1rem; cursor: pointer; padding: 0.1rem 0.35rem; }
-    .filtros-status { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
-    .pill-filtro { border: 1px solid var(--cor-borda); background: var(--cor-superficie-suave); color: var(--cor-texto-secundario); padding: 0.26rem 0.62rem; border-radius: var(--raio-pill); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
+    .filtros-status { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+    .pill-filtro { border: 1px solid var(--cor-borda); background: var(--cor-superficie-suave); color: var(--cor-texto-secundario); padding: 0.32rem 0.68rem; border-radius: var(--raio-pill); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
     .pill-filtro:hover { border-color: var(--cor-borda-forte); color: var(--cor-texto-principal); }
     .pill-filtro.ativo { background: var(--cor-primaria); border-color: var(--cor-primaria); color: #ffffff; }
-    .lista-eventos-scroll { max-height: calc(100vh - 265px); overflow-y: auto; padding-right: 0.3rem; scrollbar-width: thin; }
-    @media (max-width: 980px) { .lista-eventos-scroll { max-height: none; } }
+    .btn-recolher-lista { border: 1px solid var(--cor-borda); background: transparent; color: var(--cor-texto-secundario); padding: 0.32rem 0.65rem; border-radius: var(--raio-sm); font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .btn-recolher-lista:hover { background: var(--cor-superficie-suave); color: var(--cor-texto-principal); }
     .secao-formulario { max-width: 960px; margin: 0 auto; }
     .grade-form-evento { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; align-items: start; }
     @media (max-width: 820px) { .grade-form-evento { grid-template-columns: 1fr; } }
@@ -877,6 +906,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   readonly agoraMs = signal(Date.now());
   readonly secaoAtiva = signal<'eventos' | 'formulario'>('eventos');
   readonly subAbaEvento = signal<'portaria' | 'presencas' | 'totem'>('portaria');
+  readonly listaEventosRecolhida = signal(false);
   readonly filtroStatus = signal<'todos' | 'abertos' | 'agendados' | 'encerrados'>('todos');
   readonly buscaEventos = signal('');
   readonly eventos = signal<EventoAulaResponse[]>([]);
@@ -1009,6 +1039,10 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   limparFiltrosEventos(): void {
     this.buscaEventos.set('');
     this.filtroStatus.set('todos');
+  }
+
+  alternarListaEventos(): void {
+    this.listaEventosRecolhida.update((atual) => !atual);
   }
 
   definirSubAbaEvento(aba: 'portaria' | 'presencas' | 'totem'): void {
