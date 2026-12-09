@@ -599,19 +599,33 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
           <div class="topo-operacao">
             <div>
               <h3>{{ eventoEmEdicaoId() ? 'Editar Evento ou Aula' : 'Novo Evento ou Aula' }}</h3>
-              <p class="meta">Preencha os dados do evento ou aula e clique em salvar para retornar à portaria.</p>
+              <p class="meta">Preencha os dados obrigatórios (<span class="obrigatorio">*</span>) e clique em salvar para retornar à portaria.</p>
             </div>
-            <button type="button" class="btn-secundario" (click)="irParaEventos()">
+            <button type="button" class="btn-voltar-sutil" (click)="irParaEventos()">
               ← Voltar para Eventos
             </button>
           </div>
 
           <form [formGroup]="formEvento" (ngSubmit)="salvarEvento()" class="formulario">
+            <datalist id="sugestoes-locais">
+              @for (loc of sugestoesLocais(); track loc) {
+                <option [value]="loc"></option>
+              }
+            </datalist>
+            <datalist id="sugestoes-apresentadores">
+              @for (apr of sugestoesApresentadores(); track apr) {
+                <option [value]="apr"></option>
+              }
+            </datalist>
+
             <div class="grade-form-evento">
+              <!-- COLUNA ESQUERDA: DADOS DO EVENTO -->
               <div class="col-form">
+                <h4 class="subtitulo-form">Dados do Evento</h4>
+
                 <label>
                   <span class="label-topo">
-                    <span>Título</span>
+                    <span>Título <span class="obrigatorio">*</span></span>
                     <span class="contador" [class.excedido]="formEvento.controls.titulo.value.length > 150">
                       {{ formEvento.controls.titulo.value.length }} / 150
                     </span>
@@ -628,13 +642,14 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
 
                 <label>
                   <span class="label-topo">
-                    <span>Apresentador / Palestrante</span>
+                    <span>Apresentador / Palestrante <span class="etiqueta-opcional">(opcional)</span></span>
                     <span class="contador" [class.excedido]="formEvento.controls.apresentador.value.length > 150">
                       {{ formEvento.controls.apresentador.value.length }} / 150
                     </span>
                   </span>
                   <input
                     type="text"
+                    list="sugestoes-apresentadores"
                     formControlName="apresentador"
                     [class.campo-invalido]="formEvento.controls.apresentador.hasError('maxlength')"
                     placeholder="Ex: Prof. João Silva" />
@@ -645,13 +660,14 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
 
                 <label>
                   <span class="label-topo">
-                    <span>Local</span>
+                    <span>Local <span class="obrigatorio">*</span></span>
                     <span class="contador" [class.excedido]="formEvento.controls.local.value.length > 150">
                       {{ formEvento.controls.local.value.length }} / 150
                     </span>
                   </span>
                   <input
                     type="text"
+                    list="sugestoes-locais"
                     formControlName="local"
                     [class.campo-invalido]="formEvento.controls.local.hasError('maxlength')"
                     placeholder="Ex: Sala 04 / Auditório" />
@@ -659,19 +675,59 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
                     <span class="aviso-limite">Limite máximo de 150 caracteres excedido.</span>
                   }
                 </label>
+
+                <label>
+                  <span class="label-topo">
+                    <span>Descrição <span class="etiqueta-opcional">(opcional)</span></span>
+                    <span class="contador" [class.excedido]="formEvento.controls.descricao.value.length > 1000">
+                      {{ formEvento.controls.descricao.value.length }} / 1000
+                    </span>
+                  </span>
+                  <textarea
+                    rows="4"
+                    formControlName="descricao"
+                    [class.campo-invalido]="formEvento.controls.descricao.hasError('maxlength')"
+                    placeholder="Resumo da aula ou evento"></textarea>
+                  @if (formEvento.controls.descricao.hasError('maxlength')) {
+                    <span class="aviso-limite">
+                      Limite máximo de 1000 caracteres excedido (remova {{ formEvento.controls.descricao.value.length - 1000 }} caracteres).
+                    </span>
+                  }
+                </label>
               </div>
 
+              <!-- COLUNA DIREITA: AGENDA, TOLERÂNCIAS E VAGAS -->
               <div class="col-form">
+                <h4 class="subtitulo-form">Agenda, Janela de Check-in e Vagas</h4>
+
+                <div class="atalhos-form">
+                  <span class="atalhos-rotulo">Início rápido:</span>
+                  <button type="button" class="chip-atalho" (click)="aplicarAtalhoInicio('agora')">Agora</button>
+                  <button type="button" class="chip-atalho" (click)="aplicarAtalhoInicio('hoje_mais_1h')">Hoje +1h</button>
+                  <button type="button" class="chip-atalho" (click)="aplicarAtalhoInicio('amanha_9h')">Amanhã 09:00</button>
+                  <button type="button" class="chip-atalho" (click)="aplicarAtalhoInicio('amanha_14h')">Amanhã 14:00</button>
+                </div>
+
                 <div class="linha-dupla">
                   <label>
-                    Início
+                    <span>Início <span class="obrigatorio">*</span></span>
                     <input type="datetime-local" formControlName="dataHoraInicio" />
                   </label>
                   <label>
-                    Término
+                    <span>Término <span class="obrigatorio">*</span></span>
                     <input type="datetime-local" formControlName="dataHoraFim" />
                   </label>
                 </div>
+
+                <div class="atalhos-form">
+                  <span class="atalhos-rotulo">Duração:</span>
+                  <button type="button" class="chip-atalho" (click)="aplicarDuracaoEvento(60)">+1h</button>
+                  <button type="button" class="chip-atalho" (click)="aplicarDuracaoEvento(90)">+1h30</button>
+                  <button type="button" class="chip-atalho" (click)="aplicarDuracaoEvento(120)">+2h</button>
+                  <button type="button" class="chip-atalho" (click)="aplicarDuracaoEvento(180)">+3h</button>
+                  <button type="button" class="chip-atalho" (click)="aplicarDuracaoEvento(240)">+4h</button>
+                </div>
+
                 @if (terminoAntesDoInicio()) {
                   <span class="aviso-limite">A data/hora de término deve ser posterior ao início.</span>
                 }
@@ -696,7 +752,7 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
                       [class.campo-invalido]="formEvento.controls.toleranciaMinutosDepois.invalid" />
                   </label>
                   <label>
-                    Vagas
+                    <span>Vagas <span class="obrigatorio">*</span></span>
                     <input
                       type="number"
                       min="1"
@@ -705,6 +761,10 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
                       [class.campo-invalido]="formEvento.controls.capacidadeMaxima.invalid || vagasAbaixoDosInscritos()" />
                   </label>
                 </div>
+                <p class="meta dica-tolerancia">
+                  Libera o check-in antes do início e mantém a portaria ativa após o término.
+                </p>
+
                 @if (formEvento.controls.toleranciaMinutosAntes.invalid || formEvento.controls.toleranciaMinutosDepois.invalid) {
                   <span class="aviso-limite">As tolerâncias devem ser números iguais ou maiores que zero.</span>
                 }
@@ -715,45 +775,52 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
                     As vagas não podem ser menores que o total de inscritos confirmados ({{ eventoEmEdicao()?.totalInscritos }}).
                   </span>
                 }
-                @if (resumoJanelaFormulario(); as resumoJanela) {
-                  <p class="meta">{{ resumoJanela }}</p>
-                }
 
-                <label>
-                  <span class="label-topo">
-                    <span>Descrição (máx. 1000 caracteres)</span>
-                    <span class="contador" [class.excedido]="formEvento.controls.descricao.value.length > 1000">
-                      {{ formEvento.controls.descricao.value.length }} / 1000
-                    </span>
-                  </span>
-                  <textarea
-                    rows="3"
-                    formControlName="descricao"
-                    [class.campo-invalido]="formEvento.controls.descricao.hasError('maxlength')"
-                    placeholder="Resumo da aula ou evento"></textarea>
-                  @if (formEvento.controls.descricao.hasError('maxlength')) {
-                    <span class="aviso-limite">
-                      Limite máximo de 1000 caracteres excedido (remova {{ formEvento.controls.descricao.value.length - 1000 }} caracteres).
-                    </span>
+                <div class="card-previa-janela" [class.vazio]="!resumoJanelaFormulario()" [class.alerta]="terminoNoPassado()">
+                  @if (resumoJanelaFormulario(); as resumoJanela) {
+                    <div class="previa-topo">
+                      <strong>Prévia da Janela de Check-in</strong>
+                      @if (duracaoEventoFormulario(); as duracao) {
+                        <span class="previa-duracao">Duração: {{ duracao }}</span>
+                      }
+                    </div>
+                    <p class="previa-texto">{{ resumoJanela }}</p>
+                    @if (terminoNoPassado()) {
+                      <p class="previa-alerta">Atenção: o horário de término informado já está no passado.</p>
+                    }
+                  } @else {
+                    <p class="previa-placeholder">
+                      Informe <strong>Início</strong> e <strong>Término</strong> (ou use os atalhos acima) para visualizar a janela de check-in.
+                    </p>
                   }
-                </label>
+                </div>
               </div>
             </div>
 
-            <div class="acoes-formulario">
-              <button
-                type="submit"
-                class="btn-primario"
-                [disabled]="formEvento.invalid || terminoAntesDoInicio() || vagasAbaixoDosInscritos() || salvandoEvento()">
-                @if (eventoEmEdicaoId()) {
-                  {{ salvandoEvento() ? 'Salvando...' : 'Salvar Alterações' }}
+            <div class="rodape-formulario">
+              <div class="status-pendencias">
+                @if (camposPendentesFormulario(); as pendentes) {
+                  <span class="texto-pendentes">{{ pendentes }}</span>
                 } @else {
-                  {{ salvandoEvento() ? 'Criando...' : 'Cadastrar Evento' }}
+                  <span class="texto-pronto">● Pronto para salvar</span>
                 }
-              </button>
-              <button type="button" class="btn-cancelar" (click)="cancelarEdicao()">
-                Cancelar
-              </button>
+              </div>
+
+              <div class="acoes-formulario">
+                <button type="button" class="btn-cancelar" (click)="cancelarEdicao()">
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  class="btn-primario btn-salvar-evento"
+                  [disabled]="formEvento.invalid || terminoAntesDoInicio() || vagasAbaixoDosInscritos() || salvandoEvento()">
+                  @if (eventoEmEdicaoId()) {
+                    {{ salvandoEvento() ? 'Salvando...' : 'Salvar Alterações' }}
+                  } @else {
+                    {{ salvandoEvento() ? 'Criando...' : 'Cadastrar Evento' }}
+                  }
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -817,9 +884,17 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
     .aviso-encerrado, .aviso-inline { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
     .topo-operacao { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
     .prefixo-titulo { display: block; font-size: 0.82rem; font-weight: 600; color: var(--cor-texto-suave); margin-bottom: 0.1rem; }
-    .acoes-formulario { display: flex; gap: 0.5rem; }
-    .acoes-formulario .btn-primario { flex: 1; }
-    .btn-cancelar { background: var(--cor-superficie-elevada); color: var(--cor-texto-corpo); border: 1px solid var(--cor-borda-forte); padding: 0.65rem 0.9rem; border-radius: var(--raio-sm); font-weight: 600; cursor: pointer; }
+    .rodape-formulario { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding-top: 0.9rem; margin-top: 0.35rem; border-top: 1px solid var(--cor-borda); }
+    .status-pendencias { font-size: 0.8rem; }
+    .texto-pendentes { color: var(--cor-texto-suave); }
+    .texto-pronto { color: var(--cor-sucesso-texto); font-weight: 600; }
+    .acoes-formulario { display: flex; gap: 0.55rem; align-items: center; }
+    .btn-salvar-evento { min-width: 170px; padding: 0.65rem 1.25rem; }
+    .btn-salvar-evento:disabled { background: var(--cor-superficie-elevada); color: var(--cor-texto-suave); border: 1px solid var(--cor-borda-forte); opacity: 0.8; cursor: not-allowed; }
+    .btn-cancelar { background: var(--cor-superficie-suave); color: var(--cor-texto-corpo); border: 1px solid var(--cor-borda-forte); padding: 0.65rem 1rem; border-radius: var(--raio-sm); font-weight: 600; cursor: pointer; }
+    .btn-cancelar:hover { background: var(--cor-superficie-elevada); }
+    .btn-voltar-sutil { background: transparent; color: var(--cor-texto-secundario); border: 1px solid var(--cor-borda-forte); padding: 0.48rem 0.85rem; border-radius: var(--raio-sm); font-size: 0.84rem; font-weight: 600; cursor: pointer; }
+    .btn-voltar-sutil:hover { background: var(--cor-superficie-suave); color: var(--cor-texto-principal); }
     .acoes-evento { display: flex; gap: 0.45rem; flex-wrap: wrap; }
     .btn-totem { background: var(--cor-escuro-fundo); color: #f8fafc; border: 1px solid var(--cor-borda-forte); padding: 0.45rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
     .btn-totem:hover:not(:disabled) { background: var(--cor-escuro-superficie); border-color: var(--cor-primaria-borda); }
@@ -882,10 +957,27 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
     .pill-filtro.ativo { background: var(--cor-primaria); border-color: var(--cor-primaria); color: #ffffff; }
     .btn-recolher-lista { border: 1px solid var(--cor-borda); background: transparent; color: var(--cor-texto-secundario); padding: 0.32rem 0.65rem; border-radius: var(--raio-sm); font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .btn-recolher-lista:hover { background: var(--cor-superficie-suave); color: var(--cor-texto-principal); }
-    .secao-formulario { max-width: 960px; margin: 0 auto; }
-    .grade-form-evento { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; align-items: start; }
-    @media (max-width: 820px) { .grade-form-evento { grid-template-columns: 1fr; } }
+    .secao-formulario { width: 100%; }
+    .grade-form-evento { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
+    @media (max-width: 860px) { .grade-form-evento { grid-template-columns: 1fr; } }
     .col-form { display: flex; flex-direction: column; gap: 0.85rem; }
+    .subtitulo-form { margin: 0 0 0.1rem; font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--cor-info-texto); }
+    .obrigatorio { color: var(--cor-erro); font-weight: 700; }
+    .etiqueta-opcional { font-weight: 500; font-size: 0.76rem; color: var(--cor-texto-suave); }
+    .atalhos-form { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+    .atalhos-rotulo { font-size: 0.76rem; font-weight: 600; color: var(--cor-texto-suave); margin-right: 0.15rem; }
+    .chip-atalho { border: 1px solid var(--cor-borda-forte); background: var(--cor-superficie-suave); color: var(--cor-texto-secundario); padding: 0.24rem 0.6rem; border-radius: var(--raio-pill); font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+    .chip-atalho:hover { border-color: var(--cor-primaria-borda); background: var(--cor-primaria-suave); color: var(--cor-info-texto); }
+    .dica-tolerancia { margin: -0.35rem 0 0; }
+    .card-previa-janela { background: var(--cor-primaria-suave); border: 1px solid var(--cor-primaria-borda); border-radius: var(--raio-md); padding: 0.8rem 0.95rem; }
+    .card-previa-janela.vazio { background: var(--cor-superficie-suave); border-color: var(--cor-borda); }
+    .card-previa-janela.alerta { background: var(--cor-aviso-fundo); border-color: var(--cor-aviso-borda); }
+    .previa-topo { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.3rem; font-size: 0.82rem; color: var(--cor-info-texto); }
+    .card-previa-janela.alerta .previa-topo { color: var(--cor-aviso-texto); }
+    .previa-duracao { font-size: 0.74rem; font-weight: 700; padding: 0.14rem 0.5rem; border-radius: var(--raio-pill); background: var(--cor-superficie); color: var(--cor-texto-principal); border: 1px solid var(--cor-borda); }
+    .previa-texto { margin: 0; font-size: 0.82rem; color: var(--cor-texto-principal); }
+    .previa-alerta { margin: 0.35rem 0 0; font-size: 0.78rem; font-weight: 600; color: var(--cor-aviso-texto); }
+    .previa-placeholder { margin: 0; font-size: 0.8rem; color: var(--cor-texto-suave); }
   `]
 })
 export class PainelAdminComponent implements OnInit, OnDestroy {
@@ -931,6 +1023,12 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   });
   readonly eventoSelecionado = signal<EventoAulaResponse | null>(null);
   readonly eventoQrModal = signal<EventoAulaResponse | null>(null);
+  readonly sugestoesLocais = computed(() =>
+    Array.from(new Set(this.eventos().map((e) => e.local.trim()).filter(Boolean)))
+  );
+  readonly sugestoesApresentadores = computed(() =>
+    Array.from(new Set(this.eventos().map((e) => (e.apresentador ?? '').trim()).filter(Boolean)))
+  );
   readonly eventoEmEdicaoId = signal<string | null>(null);
   readonly eventoEmEdicao = signal<EventoAulaResponse | null>(null);
   readonly inscritos = signal<InscritoPresencaDto[]>([]);
@@ -1144,6 +1242,97 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     };
 
     return `Janela de check-in: ${fmt(inicioMs - tolAntes * 60_000)} até ${fmt(fimMs + tolDepois * 60_000)} • ${vagas} vaga(s)`;
+  }
+
+  aplicarAtalhoInicio(tipo: 'agora' | 'hoje_mais_1h' | 'amanha_9h' | 'amanha_14h'): void {
+    const inicio = new Date();
+    inicio.setSeconds(0, 0);
+
+    if (tipo === 'hoje_mais_1h') {
+      inicio.setHours(inicio.getHours() + 1, 0, 0, 0);
+    } else if (tipo === 'amanha_9h') {
+      inicio.setDate(inicio.getDate() + 1);
+      inicio.setHours(9, 0, 0, 0);
+    } else if (tipo === 'amanha_14h') {
+      inicio.setDate(inicio.getDate() + 1);
+      inicio.setHours(14, 0, 0, 0);
+    }
+
+    const fimAtual = this.formEvento.controls.dataHoraFim.value;
+    const inicioAtual = this.formEvento.controls.dataHoraInicio.value;
+    let duracaoMs = 2 * 60 * 60_000;
+    if (inicioAtual && fimAtual) {
+      const diff = new Date(fimAtual).getTime() - new Date(inicioAtual).getTime();
+      if (!Number.isNaN(diff) && diff > 0) {
+        duracaoMs = diff;
+      }
+    }
+
+    const fim = new Date(inicio.getTime() + duracaoMs);
+    this.formEvento.patchValue({
+      dataHoraInicio: this.formatarParaDatetimeLocal(inicio.toISOString()),
+      dataHoraFim: this.formatarParaDatetimeLocal(fim.toISOString())
+    });
+  }
+
+  aplicarDuracaoEvento(minutos: number): void {
+    const inicioStr = this.formEvento.controls.dataHoraInicio.value;
+    let inicio = inicioStr ? new Date(inicioStr) : new Date();
+    if (Number.isNaN(inicio.getTime())) {
+      inicio = new Date();
+    }
+    if (!inicioStr) {
+      inicio.setHours(inicio.getHours() + 1, 0, 0, 0);
+    }
+
+    const fim = new Date(inicio.getTime() + minutos * 60_000);
+    this.formEvento.patchValue({
+      dataHoraInicio: this.formatarParaDatetimeLocal(inicio.toISOString()),
+      dataHoraFim: this.formatarParaDatetimeLocal(fim.toISOString())
+    });
+  }
+
+  duracaoEventoFormulario(): string | null {
+    const inicio = this.formEvento.controls.dataHoraInicio.value;
+    const fim = this.formEvento.controls.dataHoraFim.value;
+    if (!inicio || !fim || this.terminoAntesDoInicio()) return null;
+
+    const diffMin = Math.round((new Date(fim).getTime() - new Date(inicio).getTime()) / 60_000);
+    if (Number.isNaN(diffMin) || diffMin <= 0) return null;
+    const h = Math.floor(diffMin / 60);
+    const m = diffMin % 60;
+    if (h === 0) return `${m} min`;
+    return m === 0 ? `${h}h` : `${h}h ${m}min`;
+  }
+
+  terminoNoPassado(): boolean {
+    const fim = this.formEvento.controls.dataHoraFim.value;
+    if (!fim || this.terminoAntesDoInicio()) return false;
+    const fimMs = new Date(fim).getTime();
+    return !Number.isNaN(fimMs) && fimMs < this.agoraMs();
+  }
+
+  camposPendentesFormulario(): string | null {
+    const faltantes: string[] = [];
+    if (this.formEvento.controls.titulo.hasError('required')) faltantes.push('Título');
+    if (this.formEvento.controls.local.hasError('required')) faltantes.push('Local');
+    if (this.formEvento.controls.dataHoraInicio.hasError('required')) faltantes.push('Início');
+    if (this.formEvento.controls.dataHoraFim.hasError('required')) faltantes.push('Término');
+    if (this.formEvento.controls.capacidadeMaxima.invalid) faltantes.push('Vagas');
+
+    if (faltantes.length > 0) {
+      return `Preencha: ${faltantes.join(', ')}`;
+    }
+    if (this.terminoAntesDoInicio()) {
+      return 'Ajuste o horário de término para ser posterior ao início.';
+    }
+    if (this.vagasAbaixoDosInscritos()) {
+      return 'Aumente o número de vagas para atender aos inscritos atuais.';
+    }
+    if (this.formEvento.invalid) {
+      return 'Revise os campos destacados acima antes de salvar.';
+    }
+    return null;
   }
 
   salvarEvento(): void {
