@@ -231,8 +231,14 @@ export interface CorSugeridaTotem {
           </div>
         </div>
 
-        <!-- 5. AÇÕES EM LOTE / RESTAURAR PADRÃO -->
+        <!-- 5. AÇÕES DE APLICAÇÃO / RESTAURAR PADRÃO -->
         <div class="pt-barra-rodape">
+          <button
+            type="button"
+            class="pt-btn-evento-unico"
+            (click)="aplicarApenasNesteEvento.emit()">
+            Aplicar este visual apenas para este evento
+          </button>
           @if (totalEventos() > 1) {
             <button
               type="button"
@@ -387,6 +393,8 @@ export interface CorSugeridaTotem {
     @media (max-width: 700px) { .pt-extras-grade { grid-template-columns: 1fr; } }
     .pt-extra-item { display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
     .pt-barra-rodape { display: flex; justify-content: flex-end; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
+    .pt-btn-evento-unico { background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); border: 1px solid var(--cor-sucesso-borda); padding: 0.46rem 0.85rem; border-radius: var(--raio-sm); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .pt-btn-evento-unico:hover { filter: brightness(1.08); }
     .pt-btn-lote { background: var(--cor-primaria-suave); color: var(--cor-info-texto); border: 1px solid var(--cor-primaria-borda); padding: 0.46rem 0.85rem; border-radius: var(--raio-sm); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
     .pt-btn-lote:hover { filter: brightness(1.08); }
     .pt-btn-reset { background: transparent; color: var(--cor-texto-secundario); border: 1px solid var(--cor-borda-forte); padding: 0.46rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
@@ -459,6 +467,7 @@ export class PersonalizarTotemComponent {
   readonly alterarModoOperacao = output<'atendente' | 'autoatendimento'>();
   readonly alterarSom = output<boolean>();
   readonly alterarCooldown = output<number>();
+  readonly aplicarApenasNesteEvento = output<void>();
   readonly aplicarATodosEventos = output<void>();
   readonly restaurarPadrao = output<void>();
   readonly abrirTotem = output<void>();
