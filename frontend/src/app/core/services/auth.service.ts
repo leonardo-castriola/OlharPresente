@@ -7,6 +7,7 @@ import {
   AuthResponse,
   EnumPerfilUsuario,
   LoginRequest,
+  RegistrarAdministradorRequest,
   RegistrarUsuarioRequest
 } from '../models/auth.model';
 
@@ -27,6 +28,12 @@ export class AuthService {
   registrar(dados: RegistrarUsuarioRequest) {
     return this.http
       .post<AuthResponse>(`${environment.apiUrl}/autenticacao/registrar`, dados)
+      .pipe(tap((resposta) => this.salvarSessao(resposta)));
+  }
+
+  registrarAdministrador(dados: RegistrarAdministradorRequest) {
+    return this.http
+      .post<AuthResponse>(`${environment.apiUrl}/autenticacao/registrar-administrador`, dados)
       .pipe(tap((resposta) => this.salvarSessao(resposta)));
   }
 

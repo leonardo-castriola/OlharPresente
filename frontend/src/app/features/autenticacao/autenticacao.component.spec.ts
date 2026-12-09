@@ -6,16 +6,14 @@ import { AutenticacaoComponent } from './autenticacao.component';
 import { AuthService } from '../../core/services/auth.service';
 import { EnumPerfilUsuario } from '../../core/models/auth.model';
 
-describe('AutenticacaoComponent', () => {
+describe('AutenticacaoComponent (Login Unificado)', () => {
   let authServiceMock: {
     login: ReturnType<typeof vi.fn>;
-    registrar: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
     authServiceMock = {
-      login: vi.fn(),
-      registrar: vi.fn()
+      login: vi.fn()
     };
 
     await TestBed.configureTestingModule({
@@ -24,25 +22,23 @@ describe('AutenticacaoComponent', () => {
     }).compileComponents();
   });
 
-  it('alterna abas Entrar/Criar Conta, alterna visibilidade de senha e limpa erros', () => {
+  it('exibe links independentes para cadastro de Participante e de Administrador e alterna visibilidade de senha', () => {
     const fixture = TestBed.createComponent(AutenticacaoComponent);
     const component = fixture.componentInstance;
     fixture.detectChanges();
 
-    expect(component.modoRegistro()).toBe(false);
-    expect(component.mostrarSenha()).toBe(false);
+    const links = Array.from(fixture.nativeElement.querySelectorAll('a')).map((a) =>
+      (a as HTMLAnchorElement).getAttribute('href')
+    );
+    expect(links).toContain('/cadastro/participante');
+    expect(links).toContain('/cadastro/administrador');
 
+    expect(component.mostrarSenha()).toBe(false);
     component.alternarVisibilidadeSenha();
     expect(component.mostrarSenha()).toBe(true);
-
-    component.mensagemErro.set('Erro anterior');
-    component.alternarModo(true);
-    expect(component.modoRegistro()).toBe(true);
-    expect(component.mostrarSenha()).toBe(false);
-    expect(component.mensagemErro()).toBeNull();
   });
 
-  it('redireciona Administrador para /admin e Participante para /participante no login', () => {
+  it('redireciona Administrador para /admin e Participante para /participante no login unificado', () => {
     const router = TestBed.inject(Router);
     const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     const fixture = TestBed.createComponent(AutenticacaoComponent);
@@ -77,9 +73,7 @@ describe('AutenticacaoComponent', () => {
     expect(navSpy).toHaveBeenCalledWith(['/participante']);
   });
 
-  it('exibe erro quando login falha e envia cadastro válido redirecionando para /participante', () => {
-    const router = TestBed.inject(Router);
-    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+  it('exibe mensagem de erro quando credenciais são inválidas', () => {
     const fixture = TestBed.createComponent(AutenticacaoComponent);
     const component = fixture.componentInstance;
 
@@ -93,27 +87,5 @@ describe('AutenticacaoComponent', () => {
 
     expect(component.mensagemErro()).toBe('E-mail ou senha inválidos.');
     expect(component.carregando()).toBe(false);
-
-    authServiceMock.registrar.mockReturnValueOnce(
-      of({
-        usuarioId: '3',
-        nomeCompleto: 'Novo Participante',
-        email: 'novo@teste.com',
-        perfil: EnumPerfilUsuario.Participante,
-        token: 't3'
-      })
-    );
-
-    component.alternarModo(true);
-    component.formRegistro.setValue({
-      nomeCompleto: 'Novo Participante',
-      email: 'novo@teste.com',
-      documento: '12345678900',
-      senha: 'Senha123!'
-    });
-    component.enviarRegistro();
-
-    expect(authServiceMock.registrar).toHaveBeenCalled();
-    expect(navSpy).toHaveBeenCalledWith(['/participante']);
   });
 });

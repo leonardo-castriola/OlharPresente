@@ -57,6 +57,50 @@ describe('Serviços Core (Auth, Eventos, Biometria e CheckIn)', () => {
     expect(navSpy).toHaveBeenCalledWith(['/login']);
   });
 
+  it('AuthService registra participante e administrador nos endpoints independentes', () => {
+    const authService = TestBed.inject(AuthService);
+
+    authService
+      .registrar({
+        nomeCompleto: 'Participante Novo',
+        email: 'p@teste.com',
+        documento: '12345678900',
+        senha: 'Senha123!'
+      })
+      .subscribe();
+    const reqPart = httpMock.expectOne(`${environment.apiUrl}/autenticacao/registrar`);
+    expect(reqPart.request.method).toBe('POST');
+    reqPart.flush({
+      usuarioId: 'u-p',
+      nomeCompleto: 'Participante Novo',
+      email: 'p@teste.com',
+      perfil: EnumPerfilUsuario.Participante,
+      token: 'jwt-part'
+    });
+    expect(authService.ehAdministrador()).toBe(false);
+
+    authService
+      .registrarAdministrador({
+        nomeCompleto: 'Admin Novo',
+        email: 'adm@teste.com',
+        documento: '99988877766',
+        senha: 'Senha123!',
+        codigoAutorizacao: 'OLHAR-ADMIN-2026'
+      })
+      .subscribe();
+    const reqAdm = httpMock.expectOne(`${environment.apiUrl}/autenticacao/registrar-administrador`);
+    expect(reqAdm.request.method).toBe('POST');
+    expect(reqAdm.request.body.codigoAutorizacao).toBe('OLHAR-ADMIN-2026');
+    reqAdm.flush({
+      usuarioId: 'u-a',
+      nomeCompleto: 'Admin Novo',
+      email: 'adm@teste.com',
+      perfil: EnumPerfilUsuario.Administrador,
+      token: 'jwt-adm'
+    });
+    expect(authService.ehAdministrador()).toBe(true);
+  });
+
   it('AuthService limpa localStorage corrompido ao inicializar', () => {
     localStorage.setItem('olhar_presente_sessao', '{json-quebrado');
     const authService = TestBed.inject(AuthService);

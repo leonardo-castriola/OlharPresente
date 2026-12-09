@@ -5,6 +5,20 @@ import { adminGuard, authGuard } from './core/guards/auth.guard';
 export const routes: Routes = [
   { path: 'login', component: AutenticacaoComponent },
   {
+    path: 'cadastro/participante',
+    loadComponent: () =>
+      import('./features/autenticacao/cadastro-participante.component').then(
+        (m) => m.CadastroParticipanteComponent
+      )
+  },
+  {
+    path: 'cadastro/administrador',
+    loadComponent: () =>
+      import('./features/autenticacao/cadastro-administrador.component').then(
+        (m) => m.CadastroAdministradorComponent
+      )
+  },
+  {
     path: 'participante',
     loadComponent: () =>
       import('./features/participante/portal-participante.component').then(
