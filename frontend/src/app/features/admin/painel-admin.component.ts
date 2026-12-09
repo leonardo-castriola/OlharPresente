@@ -3,6 +3,7 @@ import {
   ElementRef,
   OnDestroy,
   OnInit,
+  computed,
   effect,
   inject,
   signal,
@@ -21,11 +22,23 @@ import {
 } from '../../core/models/evento.model';
 import { CheckInResponse } from '../../core/models/biometria-checkin.model';
 import { BotaoTemaComponent } from '../../shared/botao-tema.component';
+import { ListaPresencaComponent } from './lista-presenca.component';
+import { PersonalizarTotemComponent } from './personalizar-totem.component';
+import { ModalQrEventoComponent } from './modal-qr-evento.component';
 
 @Component({
   selector: 'app-painel-admin',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, DatePipe, BotaoTemaComponent],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    FormsModule,
+    DatePipe,
+    BotaoTemaComponent,
+    ListaPresencaComponent,
+    PersonalizarTotemComponent,
+    ModalQrEventoComponent
+  ],
   template: `
     <div class="admin-container">
       <header class="topo">
@@ -38,6 +51,36 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
           <button type="button" class="btn-sair" (click)="authService.logout()">Sair</button>
         </div>
       </header>
+
+      <nav class="menu-horizontal" aria-label="Menu do Administrador">
+        <div class="menu-horizontal-itens">
+          <button
+            type="button"
+            class="menu-h-btn"
+            [class.ativo]="secaoAtiva() === 'eventos'"
+            [attr.aria-current]="secaoAtiva() === 'eventos' ? 'page' : null"
+            (click)="irParaEventos()">
+            <span>Eventos &amp; Portaria</span>
+            <span class="menu-h-badge">{{ eventos().length }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="menu-h-btn"
+            [class.ativo]="secaoAtiva() === 'formulario'"
+            [attr.aria-current]="secaoAtiva() === 'formulario' ? 'page' : null"
+            (click)="abrirNovoEvento()">
+            <span>{{ eventoEmEdicaoId() ? 'Editar Evento' : '+ Novo Evento' }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="menu-h-btn"
+            (click)="carregarEventos()">
+            <span>Atualizar Lista</span>
+          </button>
+        </div>
+      </nav>
 
       @if (mensagemErro()) {
         <div class="banner-erro" role="alert" aria-live="assertive">
@@ -59,166 +102,71 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
         </div>
       }
 
+      @if (secaoAtiva() === 'eventos') {
       <div class="grade-admin">
-        <!-- COLUNA ESQUERDA: CRIAR/EDITAR EVENTO E LISTAR -->
+        <!-- COLUNA ESQUERDA: LISTA COMPACTA DE EVENTOS COM BUSCA -->
         <section class="coluna-eventos">
           <div class="card">
-            <h3>{{ eventoEmEdicaoId() ? 'Editar Evento ou Aula' : 'Novo Evento ou Aula' }}</h3>
-            <form [formGroup]="formEvento" (ngSubmit)="salvarEvento()" class="formulario">
-              <label>
-                <span class="label-topo">
-                  <span>Título</span>
-                  <span class="contador" [class.excedido]="formEvento.controls.titulo.value.length > 150">
-                    {{ formEvento.controls.titulo.value.length }} / 150
-                  </span>
-                </span>
-                <input
-                  type="text"
-                  formControlName="titulo"
-                  [class.campo-invalido]="formEvento.controls.titulo.hasError('maxlength')"
-                  placeholder="Ex: Workshop .NET 11" />
-                @if (formEvento.controls.titulo.hasError('maxlength')) {
-                  <span class="aviso-limite">Limite máximo de 150 caracteres excedido.</span>
-                }
-              </label>
-
-              <label>
-                <span class="label-topo">
-                  <span>Apresentador / Palestrante</span>
-                  <span class="contador" [class.excedido]="formEvento.controls.apresentador.value.length > 150">
-                    {{ formEvento.controls.apresentador.value.length }} / 150
-                  </span>
-                </span>
-                <input
-                  type="text"
-                  formControlName="apresentador"
-                  [class.campo-invalido]="formEvento.controls.apresentador.hasError('maxlength')"
-                  placeholder="Ex: Prof. João Silva" />
-                @if (formEvento.controls.apresentador.hasError('maxlength')) {
-                  <span class="aviso-limite">Limite máximo de 150 caracteres excedido.</span>
-                }
-              </label>
-
-              <label>
-                <span class="label-topo">
-                  <span>Local</span>
-                  <span class="contador" [class.excedido]="formEvento.controls.local.value.length > 150">
-                    {{ formEvento.controls.local.value.length }} / 150
-                  </span>
-                </span>
-                <input
-                  type="text"
-                  formControlName="local"
-                  [class.campo-invalido]="formEvento.controls.local.hasError('maxlength')"
-                  placeholder="Ex: Sala 04 / Auditório" />
-                @if (formEvento.controls.local.hasError('maxlength')) {
-                  <span class="aviso-limite">Limite máximo de 150 caracteres excedido.</span>
-                }
-              </label>
-
-              <label>
-                <span class="label-topo">
-                  <span>Descrição (máx. 1000 caracteres)</span>
-                  <span class="contador" [class.excedido]="formEvento.controls.descricao.value.length > 1000">
-                    {{ formEvento.controls.descricao.value.length }} / 1000
-                  </span>
-                </span>
-                <textarea
-                  rows="3"
-                  formControlName="descricao"
-                  [class.campo-invalido]="formEvento.controls.descricao.hasError('maxlength')"
-                  placeholder="Resumo da aula ou evento"></textarea>
-                @if (formEvento.controls.descricao.hasError('maxlength')) {
-                  <span class="aviso-limite">
-                    Limite máximo de 1000 caracteres excedido (remova {{ formEvento.controls.descricao.value.length - 1000 }} caracteres).
-                  </span>
-                }
-              </label>
-
-              <div class="linha-dupla">
-                <label>
-                  Início
-                  <input type="datetime-local" formControlName="dataHoraInicio" />
-                </label>
-                <label>
-                  Término
-                  <input type="datetime-local" formControlName="dataHoraFim" />
-                </label>
-              </div>
-              @if (terminoAntesDoInicio()) {
-                <span class="aviso-limite">A data/hora de término deve ser posterior ao início.</span>
+            <div class="topo-lista-eventos">
+              <h3>Eventos Cadastrados ({{ eventos().length }})</h3>
+            </div>
+            <div class="busca-eventos">
+              <input
+                type="search"
+                [ngModel]="buscaEventos()"
+                (ngModelChange)="buscaEventos.set($event)"
+                aria-label="Buscar eventos por título, local ou palestrante"
+                placeholder="Buscar título, local ou palestrante..." />
+              @if (buscaEventos()) {
+                <button type="button" class="btn-limpar-busca" aria-label="Limpar busca" (click)="buscaEventos.set('')">×</button>
               }
-
-              <div class="linha-tripla">
-                <label>
-                  Tol. Antes (min)
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    formControlName="toleranciaMinutosAntes"
-                    [class.campo-invalido]="formEvento.controls.toleranciaMinutosAntes.invalid" />
-                </label>
-                <label>
-                  Tol. Depois (min)
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    formControlName="toleranciaMinutosDepois"
-                    [class.campo-invalido]="formEvento.controls.toleranciaMinutosDepois.invalid" />
-                </label>
-                <label>
-                  Vagas
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    formControlName="capacidadeMaxima"
-                    [class.campo-invalido]="formEvento.controls.capacidadeMaxima.invalid || vagasAbaixoDosInscritos()" />
-                </label>
-              </div>
-              @if (formEvento.controls.toleranciaMinutosAntes.invalid || formEvento.controls.toleranciaMinutosDepois.invalid) {
-                <span class="aviso-limite">As tolerâncias devem ser números iguais ou maiores que zero.</span>
-              }
-              @if (formEvento.controls.capacidadeMaxima.invalid) {
-                <span class="aviso-limite">Informe pelo menos 1 vaga para o evento.</span>
-              } @else if (vagasAbaixoDosInscritos()) {
-                <span class="aviso-limite">
-                  As vagas não podem ser menores que o total de inscritos confirmados ({{ eventoEmEdicao()?.totalInscritos }}).
-                </span>
-              }
-              @if (resumoJanelaFormulario(); as resumoJanela) {
-                <p class="meta">{{ resumoJanela }}</p>
-              }
-
-              <div class="acoes-formulario">
-                <button
-                  type="submit"
-                  class="btn-primario"
-                  [disabled]="formEvento.invalid || terminoAntesDoInicio() || vagasAbaixoDosInscritos() || salvandoEvento()">
-                  @if (eventoEmEdicaoId()) {
-                    {{ salvandoEvento() ? 'Salvando...' : 'Salvar Alterações' }}
-                  } @else {
-                    {{ salvandoEvento() ? 'Criando...' : 'Cadastrar Evento' }}
-                  }
-                </button>
-                @if (eventoEmEdicaoId()) {
-                  <button type="button" class="btn-cancelar" (click)="cancelarEdicao()">
-                    Cancelar
+            </div>
+            <div class="filtros-status" role="group" aria-label="Filtrar eventos por status">
+              <button
+                type="button"
+                class="pill-filtro"
+                [class.ativo]="filtroStatus() === 'todos'"
+                (click)="filtroStatus.set('todos')">
+                Todos
+              </button>
+              <button
+                type="button"
+                class="pill-filtro"
+                [class.ativo]="filtroStatus() === 'abertos'"
+                (click)="filtroStatus.set('abertos')">
+                Abertos
+              </button>
+              <button
+                type="button"
+                class="pill-filtro"
+                [class.ativo]="filtroStatus() === 'agendados'"
+                (click)="filtroStatus.set('agendados')">
+                Agendados
+              </button>
+              <button
+                type="button"
+                class="pill-filtro"
+                [class.ativo]="filtroStatus() === 'encerrados'"
+                (click)="filtroStatus.set('encerrados')">
+                Encerrados
+              </button>
+            </div>
+            @if (eventosFiltrados().length === 0) {
+              <div class="estado-vazio">
+                <p>
+                  {{ eventos().length === 0
+                    ? 'Nenhum evento cadastrado ainda. Clique em "+ Novo Evento" no menu superior para criar o primeiro.'
+                    : 'Nenhum evento encontrado para os filtros informados.' }}
+                </p>
+                @if (eventos().length > 0 && (buscaEventos() || filtroStatus() !== 'todos')) {
+                  <button type="button" class="btn-link" (click)="limparFiltrosEventos()">
+                    Limpar filtros
                   </button>
                 }
               </div>
-            </form>
-          </div>
-
-          <div class="card">
-            <h3>Eventos Cadastrados</h3>
-            @if (eventos().length === 0) {
-              <div class="estado-vazio"><p>Nenhum evento cadastrado ainda. Use o formulário acima para criar o primeiro.</p></div>
             } @else {
-              <div class="lista-eventos">
-                @for (ev of eventos(); track ev.id) {
+              <div class="lista-eventos lista-eventos-scroll">
+                @for (ev of eventosFiltrados(); track ev.id) {
                   <div
                     class="item-evento"
                     tabindex="0"
@@ -240,7 +188,19 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                         {{ ev.totalInscritos }} / {{ ev.capacidadeMaxima }} vagas •
                         Tol. -{{ ev.toleranciaMinutosAntes }}/+{{ ev.toleranciaMinutosDepois }} min
                       </p>
+                      <div class="ocupacao-linha" [attr.aria-label]="'Ocupação: ' + percentualVagas(ev) + '%'">
+                        <div class="ocupacao-trilha">
+                          <div
+                            class="ocupacao-barra"
+                            [style.width.%]="percentualVagas(ev)"
+                            [attr.data-nivel]="nivelOcupacao(ev)"></div>
+                        </div>
+                        <span class="ocupacao-pct" [attr.data-nivel]="nivelOcupacao(ev)">{{ percentualVagas(ev) }}%</span>
+                      </div>
                       <span class="status-badge" [attr.data-status]="ev.status">
+                        @if (ev.status === EnumStatusEvento.EmAndamento) {
+                          <span class="status-dot" aria-hidden="true"></span>
+                        }
                         {{ obterNomeStatus(ev.status) }}
                       </span>
                     </div>
@@ -270,7 +230,7 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                           type="button"
                           class="btn-reabrir"
                           title="Reabrir evento manualmente por tempo determinado após o término do prazo"
-                          (click)="selecionarEvento(ev)">
+                          (click)="abrirReaberturaNoPainel(ev)">
                           Reabrir +Tempo
                         </button>
                       }
@@ -288,7 +248,10 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
             <div class="card">
               <div class="topo-operacao">
                 <div>
-                  <h3>Portaria & Totem: {{ evento.titulo }}</h3>
+                  <h3>
+                    <span class="prefixo-titulo">Portaria &amp; Totem:</span>
+                    {{ evento.titulo }}
+                  </h3>
                   @if (evento.apresentador) {
                     <p class="meta">Apresentador / Palestrante: <strong>{{ evento.apresentador }}</strong></p>
                   }
@@ -330,6 +293,21 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                   </button>
                   <button
                     type="button"
+                    class="btn-acao-neutra"
+                    [disabled]="excluindoEvento()"
+                    title="Criar um novo evento copiando os dados deste"
+                    (click)="duplicarEvento(evento)">
+                    Duplicar
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-acao-neutra"
+                    title="Exibir QR Code de inscrição para participantes"
+                    (click)="abrirModalQr(evento)">
+                    QR Code
+                  </button>
+                  <button
+                    type="button"
                     class="btn-excluir"
                     [disabled]="excluindoEvento() || evento.status !== EnumStatusEvento.Encerrado"
                     [title]="evento.status !== EnumStatusEvento.Encerrado ? 'Os dados só podem ser excluídos após encerrar o evento' : 'Excluir permanentemente os dados deste evento'"
@@ -339,315 +317,254 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
                 </div>
               </div>
 
-              <!-- GERENCIAMENTO DA IMAGEM DO TOTEM (APENAS NO PAINEL ADMIN) -->
-              <div class="painel-banner-totem">
-                <input
-                  #inputBannerTotem
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  (change)="aoSelecionarImagemTotem($event, evento.id)" />
-
-                @if (imagemTotemAtual(); as imgUrl) {
-                  <img
-                    class="thumb-banner"
-                    [src]="imgUrl"
-                    alt="Prévia da imagem do totem"
-                    (load)="aoCarregarPreviewImagem($event)" />
-                }
-
-                <div class="banner-info">
-                  <strong>Imagem Lateral do Totem</strong>
-                  <span class="meta">
-                    @if (infoImagemTotem()) {
-                      {{ infoImagemTotem() }}
-                    } @else {
-                      Nenhuma imagem • Recomendado: 1080 × 1920 px (9:16 Story) ou 1080 × 1350 px (4:5)
-                    }
-                  </span>
-                </div>
-
-                <div class="banner-acoes">
-                  @if (imagemTotemAtual()) {
-                    <div class="grupo-ajuste" role="group" aria-label="Modo de exibição da imagem">
-                      <button
-                        type="button"
-                        [class.ativo]="modoAjusteImagemAtual() === 'cover'"
-                        title="Preenche toda a altura lateral sem faixas"
-                        (click)="definirModoAjusteImagem(evento.id, 'cover')">
-                        Preencher
-                      </button>
-                      <button
-                        type="button"
-                        [class.ativo]="modoAjusteImagemAtual() === 'contain'"
-                        title="Exibe a imagem inteira sem cortes"
-                        (click)="definirModoAjusteImagem(evento.id, 'contain')">
-                        Ajustar
-                      </button>
-                    </div>
-                  }
-                  <button type="button" class="btn-imagem" (click)="inputBannerTotem.click()">
-                    {{ imagemTotemAtual() ? 'Trocar Imagem' : 'Carregar Imagem' }}
-                  </button>
-                  @if (imagemTotemAtual()) {
-                    <button type="button" class="btn-excluir" (click)="removerImagemTotem(evento.id)">
-                      Remover
-                    </button>
-                  }
-                </div>
+              <!-- SUB-ABAS INTERNAS DO EVENTO SELECIONADO -->
+              <div class="sub-abas-evento" role="tablist" aria-label="Seções do evento selecionado">
+                <button
+                  type="button"
+                  role="tab"
+                  class="sub-aba-btn"
+                  [class.ativa]="subAbaEvento() === 'portaria'"
+                  [attr.aria-selected]="subAbaEvento() === 'portaria'"
+                  (click)="definirSubAbaEvento('portaria')">
+                  Portaria &amp; Check-in
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="sub-aba-btn"
+                  [class.ativa]="subAbaEvento() === 'presencas'"
+                  [attr.aria-selected]="subAbaEvento() === 'presencas'"
+                  (click)="definirSubAbaEvento('presencas')">
+                  Lista de Presença ({{ totalPresentes() }}/{{ inscritos().length }})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="sub-aba-btn"
+                  [class.ativa]="subAbaEvento() === 'totem'"
+                  [attr.aria-selected]="subAbaEvento() === 'totem'"
+                  (click)="definirSubAbaEvento('totem')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                  </svg>
+                  Personalizar Totem
+                </button>
               </div>
 
-              <!-- COR DE FUNDO DO TOTEM (APENAS NO PAINEL ADMIN) -->
-              <div class="painel-cor-totem">
-                <div class="cor-cabecalho">
-                  <strong>Cor de Fundo do Totem</strong>
-                  <span class="meta">Contraste dos textos ajustado automaticamente</span>
-                </div>
+              @if (subAbaEvento() === 'portaria') {
+                <!-- RESUMO RECOLHIDO DE PERSONALIZAÇÃO DO TOTEM -->
+                <button
+                  type="button"
+                  class="barra-resumo-totem"
+                  (click)="definirSubAbaEvento('totem')">
+                  <span class="resumo-totem-texto">
+                    <span class="resumo-seta" aria-hidden="true">▸</span>
+                    <strong>Personalizar Totem</strong>
+                    <span>• {{ modoOperacaoTotemAtual() === 'autoatendimento' ? 'Autoatendimento' : 'Atendente' }}</span>
+                    <span>• Fundo</span>
+                    <span class="resumo-cor-chip" [style.background-color]="corFundoTotemAtual()" aria-hidden="true"></span>
+                    <span class="resumo-hex">{{ corFundoTotemAtual().toUpperCase() }}</span>
+                    <span>• {{ imagemTotemAtual() ? 'Banner configurado' : 'Sem banner' }}</span>
+                  </span>
+                  <span class="resumo-totem-editar">Editar</span>
+                </button>
 
-                <div class="cor-controles">
-                  <label class="seletor-cor" title="Escolher cor personalizada">
-                    <input
-                      type="color"
-                      [value]="corFundoTotemAtual()"
-                      (input)="aoAlterarCorFundoTotem($event, evento.id)" />
-                    <span class="codigo-cor">{{ corFundoTotemAtual().toUpperCase() }}</span>
-                  </label>
-
-                  <div class="paleta-cores">
-                    @for (cor of coresSugeridas; track cor.hex) {
+                @if (evento.status === EnumStatusEvento.Encerrado) {
+                  <div class="aviso-portaria aviso-encerrado">
+                    @if (podeReabrirEvento(evento)) {
+                      <span>
+                        Evento <strong>encerrado</strong> (ainda dentro do prazo limite de validação de presença).
+                        Você pode <strong>reabrir a portaria</strong>, baixar o <strong>Relatório PDF</strong> ou excluir os dados.
+                      </span>
+                      <button type="button" class="btn-reabrir" (click)="reabrirEvento(evento)">
+                        Reabrir Portaria
+                      </button>
+                    } @else {
+                      <div class="reabertura-temporaria">
+                        <span>
+                          Evento <strong>encerrado</strong> (prazo original de inscrição e check-in expirado).
+                          Você pode <strong>reabrir manualmente por tempo determinado</strong>, baixar o <strong>Relatório PDF</strong> ou excluir os dados.
+                        </span>
+                        <div class="controles-reabertura">
+                          <div class="grupo-ajuste" role="group" aria-label="Opções rápidas de tempo de reabertura">
+                            @for (min of opcoesMinutosReabertura; track min) {
+                              <button
+                                type="button"
+                                [class.ativo]="minutosReaberturaTemporaria() === min"
+                                (click)="definirMinutosReabertura(min)">
+                                {{ min }} min
+                              </button>
+                            }
+                          </div>
+                          <label class="campo-minutos">
+                            <input
+                              type="number"
+                              min="1"
+                              max="1440"
+                              step="1"
+                              aria-label="Tempo adicional em minutos para reabertura"
+                              [value]="minutosReaberturaTemporaria()"
+                              (input)="aoAlterarMinutosReabertura($event)" />
+                            <span>min</span>
+                          </label>
+                          <button
+                            type="button"
+                            class="btn-reabrir"
+                            [disabled]="reabrindoTemporariamente() || !minutosReaberturaValido()"
+                            (click)="reabrirEventoTemporariamente(evento)">
+                            {{ reabrindoTemporariamente() ? 'Reabrindo...' : 'Reabrir por ' + minutosReaberturaTemporaria() + ' min' }}
+                          </button>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                } @else if (evento.status !== EnumStatusEvento.EmAndamento) {
+                  <div class="aviso-portaria aviso-inline">
+                    <span>
+                      @if (prazoEventoExpirado(evento)) {
+                        O prazo limite de validação deste evento já expirou.
+                      } @else {
+                        Clique em <strong>Abrir Portaria Agora</strong> para liberar o check-in facial e manual deste evento.
+                      }
+                    </span>
+                    @if (evento.status === EnumStatusEvento.Agendado) {
                       <button
                         type="button"
-                        class="swatch-cor"
-                        [style.background-color]="cor.hex"
-                        [class.ativa]="corFundoTotemAtual().toLowerCase() === cor.hex.toLowerCase()"
-                        [title]="cor.nome + ' (' + cor.hex + ')'"
-                        (click)="definirCorFundoTotem(evento.id, cor.hex)">
+                        class="btn-iniciar btn-iniciar-inline"
+                        [disabled]="prazoEventoExpirado(evento)"
+                        (click)="iniciarEvento(evento)">
+                        Abrir Portaria Agora
                       </button>
                     }
                   </div>
-
-                  @if (corFundoTotemAtual().toLowerCase() !== '#0f172a') {
-                    <button
-                      type="button"
-                      class="btn-link"
-                      (click)="definirCorFundoTotem(evento.id, '#0f172a')">
-                      Padrão
-                    </button>
-                  }
-                </div>
-              </div>
-
-              <!-- MODO DE OPERAÇÃO DO TOTEM (ATENDENTE VS AUTOATENDIMENTO) -->
-              <div class="painel-cor-totem">
-                <div class="cor-cabecalho">
-                  <strong>Modo da Janela do Totem</strong>
-                  <span class="meta">
-                    {{ modoOperacaoTotemAtual() === 'autoatendimento'
-                      ? 'Autoatendimento: captura automática por aproximação, exibe as 10 últimas presenças e orienta sem biometria ao atendente'
-                      : 'Atendente: exibe câmera manual, fallback por documento e lista completa de presenças' }}
-                  </span>
-                </div>
-                <div class="grupo-ajuste" role="group" aria-label="Modo de operação do totem">
-                  <button
-                    type="button"
-                    [class.ativo]="modoOperacaoTotemAtual() === 'atendente'"
-                    (click)="definirModoOperacaoTotem(evento.id, 'atendente')">
-                    Atendente
-                  </button>
-                  <button
-                    type="button"
-                    [class.ativo]="modoOperacaoTotemAtual() === 'autoatendimento'"
-                    (click)="definirModoOperacaoTotem(evento.id, 'autoatendimento')">
-                    Autoatendimento
-                  </button>
-                </div>
-              </div>
-
-              @if (evento.status === EnumStatusEvento.Encerrado) {
-                <div class="aviso-portaria aviso-encerrado">
-                  @if (podeReabrirEvento(evento)) {
-                    <span>
-                      Evento <strong>encerrado</strong> (ainda dentro do prazo limite de validação de presença).
-                      Você pode <strong>reabrir a portaria</strong>, baixar o <strong>Relatório PDF</strong> ou excluir os dados.
-                    </span>
-                    <button type="button" class="btn-reabrir" (click)="reabrirEvento(evento)">
-                      Reabrir Portaria
-                    </button>
-                  } @else {
-                    <div class="reabertura-temporaria">
-                      <span>
-                        Evento <strong>encerrado</strong> (prazo original de inscrição e check-in expirado).
-                        Você pode <strong>reabrir manualmente por tempo determinado</strong>, baixar o <strong>Relatório PDF</strong> ou excluir os dados.
-                      </span>
-                      <div class="controles-reabertura">
-                        <div class="grupo-ajuste" role="group" aria-label="Opções rápidas de tempo de reabertura">
-                          @for (min of opcoesMinutosReabertura; track min) {
-                            <button
-                              type="button"
-                              [class.ativo]="minutosReaberturaTemporaria() === min"
-                              (click)="definirMinutosReabertura(min)">
-                              {{ min }} min
-                            </button>
-                          }
-                        </div>
-                        <label class="campo-minutos">
-                          <input
-                            type="number"
-                            min="1"
-                            max="1440"
-                            step="1"
-                            aria-label="Tempo adicional em minutos para reabertura"
-                            [value]="minutosReaberturaTemporaria()"
-                            (input)="aoAlterarMinutosReabertura($event)" />
-                          <span>min</span>
-                        </label>
-                        <button
-                          type="button"
-                          class="btn-reabrir"
-                          [disabled]="reabrindoTemporariamente() || !minutosReaberturaValido()"
-                          (click)="reabrirEventoTemporariamente(evento)">
-                          {{ reabrindoTemporariamente() ? 'Reabrindo...' : 'Reabrir por ' + minutosReaberturaTemporaria() + ' min' }}
-                        </button>
-                      </div>
-                    </div>
-                  }
-                </div>
-              } @else if (evento.status !== EnumStatusEvento.EmAndamento) {
-                <div class="aviso-portaria">
-                  Clique em <strong>Abrir Portaria</strong> neste evento para liberar o check-in facial e manual.
-                </div>
-              } @else if (prazoEventoExpirado(evento)) {
-                <div class="aviso-portaria">
-                  O prazo limite para validação de presença deste evento já expirou (tolerância de {{ evento.toleranciaMinutosDepois }} min após o término). O evento está sendo encerrado automaticamente.
-                </div>
-              } @else {
-                @if (janelaAindaNaoAbriu(evento)) {
-                  <div class="aviso-portaria" style="margin-bottom: 1rem;">
-                    <strong>Check-in ainda não liberado.</strong>
-                    A janela abre em <strong>{{ tempoParaAbertura(evento) }}</strong>
-                    (a partir de {{ obterInicioJanela(evento) | date: 'dd/MM/yyyy HH:mm' }} — {{ evento.toleranciaMinutosAntes }} min antes do início).
+                } @else if (prazoEventoExpirado(evento)) {
+                  <div class="aviso-portaria">
+                    O prazo limite para validação de presença deste evento já expirou (tolerância de {{ evento.toleranciaMinutosDepois }} min após o término). O evento está sendo encerrado automaticamente.
                   </div>
                 } @else {
-                  <div class="aviso-portaria" style="margin-bottom: 1rem;">
-                    <strong>Janela de check-in aberta.</strong>
-                    Encerra em <strong>{{ tempoRestanteJanela(evento) }}</strong>
-                    (limite às {{ obterFimJanela(evento) | date: 'dd/MM/yyyy HH:mm' }}).
-                  </div>
-                }
-                <div class="grade-totem">
-                  <!-- CÂMERA DO TOTEM -->
-                  <div class="box-camera">
-                    <video #videoTotem autoplay playsinline [hidden]="!cameraTotemAtiva()"></video>
-                    <canvas #canvasTotem hidden></canvas>
+                  @if (janelaAindaNaoAbriu(evento)) {
+                    <div class="aviso-portaria aviso-inline" style="margin-bottom: 1rem;">
+                      <span>
+                        <strong>Check-in ainda não liberado.</strong>
+                        A janela abre em <strong>{{ tempoParaAbertura(evento) }}</strong>
+                        (a partir de {{ obterInicioJanela(evento) | date: 'dd/MM/yyyy HH:mm' }} — {{ evento.toleranciaMinutosAntes }} min antes do início).
+                      </span>
+                      <button type="button" class="btn-encerrar" (click)="encerrarEvento(evento)">
+                        Encerrar Portaria
+                      </button>
+                    </div>
+                  } @else {
+                    <div class="aviso-portaria aviso-inline" style="margin-bottom: 1rem;">
+                      <span>
+                        <strong>Janela de check-in aberta.</strong>
+                        Encerra em <strong>{{ tempoRestanteJanela(evento) }}</strong>
+                        (limite às {{ obterFimJanela(evento) | date: 'dd/MM/yyyy HH:mm' }}).
+                      </span>
+                      <button type="button" class="btn-encerrar" (click)="encerrarEvento(evento)">
+                        Encerrar Portaria
+                      </button>
+                    </div>
+                  }
+                  <div class="grade-totem">
+                    <!-- CÂMERA DO TOTEM -->
+                    <div class="box-camera">
+                      <video #videoTotem autoplay playsinline [hidden]="!cameraTotemAtiva()"></video>
+                      <canvas #canvasTotem hidden></canvas>
 
-                    @if (!cameraTotemAtiva()) {
-                      <div class="placeholder-totem">
-                        <button type="button" class="btn-primario" (click)="ligarCameraTotem()">
-                          Ligar Câmera do Totem
-                        </button>
-                      </div>
-                    } @else {
-                      <div class="controles-totem">
-                        <button
-                          type="button"
-                          class="btn-capturar"
-                          [disabled]="validandoRosto() || janelaAindaNaoAbriu(evento)"
-                          (click)="capturarEValidarRosto()">
-                          {{ validandoRosto() ? 'Identificando...' : 'Validar Rosto Agora' }}
-                        </button>
-                        <button type="button" class="btn-secundario" (click)="desligarCameraTotem()">
-                          Desligar
-                        </button>
-                      </div>
-                    }
-                  </div>
-
-                  <!-- FEEDBACK DO CHECK-IN E FALLBACK MANUAL -->
-                  <div class="box-fallback">
-                    @if (ultimoResultadoCheckIn(); as resultado) {
-                      <div [class]="resultado.jaEstavaRegistrado ? 'card-aviso' : 'card-confirmado'" role="status" aria-live="polite">
-                        <svg class="banner-icone" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                          @if (resultado.jaEstavaRegistrado) {
-                            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-                          } @else {
-                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
-                          }
-                        </svg>
-                        <div class="banner-corpo">
-                          <strong>{{ resultado.mensagem }}</strong>
-                          @if (resultado.nivelConfianca) {
-                            <p class="meta">Similaridade: {{ (resultado.nivelConfianca * 100).toFixed(1) }}%</p>
-                          }
+                      @if (!cameraTotemAtiva()) {
+                        <div class="placeholder-totem">
+                          <button type="button" class="btn-primario" (click)="ligarCameraTotem()">
+                            Ligar Câmera do Totem
+                          </button>
                         </div>
-                      </div>
-                    }
+                      } @else {
+                        <div class="controles-totem">
+                          <button
+                            type="button"
+                            class="btn-capturar"
+                            [disabled]="validandoRosto() || janelaAindaNaoAbriu(evento)"
+                            (click)="capturarEValidarRosto()">
+                            {{ validandoRosto() ? 'Identificando...' : 'Validar Rosto Agora' }}
+                          </button>
+                          <button type="button" class="btn-secundario" (click)="desligarCameraTotem()">
+                            Desligar
+                          </button>
+                        </div>
+                      }
+                    </div>
 
-                    <div class="fallback-form">
-                      <h4>Check-in Manual (Fallback)</h4>
-                      <p class="meta">Use caso a câmera falhe ou o participante não possua biometria.</p>
-                      <div class="linha-fallback">
-                        <input
-                          type="text"
-                          [(ngModel)]="documentoFallback"
-                          (keydown.enter)="executarFallbackManual()"
-                          aria-label="CPF ou Matrícula do participante"
-                          placeholder="CPF ou Matrícula" />
-                        <button
-                          type="button"
-                          class="btn-secundario"
-                          [disabled]="!documentoFallback.trim() || janelaAindaNaoAbriu(evento)"
-                          (click)="executarFallbackManual()">
-                          Confirmar
-                        </button>
+                    <!-- FEEDBACK DO CHECK-IN E FALLBACK MANUAL -->
+                    <div class="box-fallback">
+                      @if (ultimoResultadoCheckIn(); as resultado) {
+                        <div [class]="resultado.jaEstavaRegistrado ? 'card-aviso' : 'card-confirmado'" role="status" aria-live="polite">
+                          <svg class="banner-icone" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            @if (resultado.jaEstavaRegistrado) {
+                              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                            } @else {
+                              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+                            }
+                          </svg>
+                          <div class="banner-corpo">
+                            <strong>{{ resultado.mensagem }}</strong>
+                            @if (resultado.nivelConfianca) {
+                              <p class="meta">Similaridade: {{ (resultado.nivelConfianca * 100).toFixed(1) }}%</p>
+                            }
+                          </div>
+                        </div>
+                      }
+
+                      <div class="fallback-form">
+                        <h4>Check-in Manual (Fallback)</h4>
+                        <p class="meta">Use caso a câmera falhe ou o participante não possua biometria.</p>
+                        <div class="linha-fallback">
+                          <input
+                            type="text"
+                            [(ngModel)]="documentoFallback"
+                            (keydown.enter)="executarFallbackManual()"
+                            aria-label="CPF ou Matrícula do participante"
+                            placeholder="CPF ou Matrícula" />
+                          <button
+                            type="button"
+                            class="btn-secundario"
+                            [disabled]="!documentoFallback.trim() || janelaAindaNaoAbriu(evento)"
+                            (click)="executarFallbackManual()">
+                            Confirmar
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
+                }
+              } @else if (subAbaEvento() === 'totem') {
+                <app-personalizar-totem
+                  [imagemUrl]="imagemTotemAtual()"
+                  [infoImagem]="infoImagemTotem()"
+                  [modoAjusteImagem]="modoAjusteImagemAtual()"
+                  [corFundo]="corFundoTotemAtual()"
+                  [modoOperacao]="modoOperacaoTotemAtual()"
+                  [coresSugeridas]="coresSugeridas"
+                  (selecionarImagem)="aoSelecionarImagemTotem($event, evento.id)"
+                  (carregarPreviewImagem)="aoCarregarPreviewImagem($event)"
+                  (removerImagem)="removerImagemTotem(evento.id)"
+                  (alterarModoAjuste)="definirModoAjusteImagem(evento.id, $event)"
+                  (alterarCorInput)="aoAlterarCorFundoTotem($event, evento.id)"
+                  (alterarCor)="definirCorFundoTotem(evento.id, $event)"
+                  (alterarModoOperacao)="definirModoOperacaoTotem(evento.id, $event)" />
               }
             </div>
 
             <!-- LISTA DE INSCRITOS E PRESENTES -->
-            <div class="card">
-              <div class="topo-operacao">
-                <h3>Lista de Presença ({{ totalPresentes() }} / {{ inscritos().length }} presentes)</h3>
-                <button type="button" class="btn-link" (click)="carregarPresencas(evento.id)">
-                  Recarregar
-                </button>
-              </div>
-
-              @if (inscritos().length === 0) {
-                <div class="estado-vazio"><p>Nenhum participante inscrito neste evento ainda.</p></div>
-              } @else {
-                <div class="tabela-wrapper">
-                  <table class="tabela-presenca">
-                    <thead>
-                      <tr>
-                        <th>Participante</th>
-                        <th>Documento</th>
-                        <th>Status</th>
-                        <th>Método</th>
-                        <th>Horário</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (item of inscritos(); track item.inscricaoId) {
-                        <tr [class.linha-presente]="item.presente">
-                          <td><strong>{{ item.nomeCompleto }}</strong></td>
-                          <td>{{ item.documento }}</td>
-                          <td>
-                            <span [class]="item.presente ? 'tag-presente' : 'tag-ausente'">
-                              {{ item.presente ? 'Presente' : 'Aguardando' }}
-                            </span>
-                          </td>
-                          <td>{{ item.metodoCheckIn ?? '-' }}</td>
-                          <td>{{ item.dataHoraCheckIn ? (item.dataHoraCheckIn | date: 'HH:mm:ss') : '-' }}</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              }
-            </div>
+            @if (subAbaEvento() === 'portaria' || subAbaEvento() === 'presencas') {
+              <app-lista-presenca
+                [inscritos]="inscritos()"
+                [tituloEvento]="evento.titulo"
+                [conectadoTempoReal]="signalRService.conectado()"
+                [podeValidarManual]="evento.status === EnumStatusEvento.EmAndamento && !prazoEventoExpirado(evento) && !janelaAindaNaoAbriu(evento)"
+                [validandoDocumento]="validandoDocumentoLista()"
+                [usuarioRecemConfirmadoId]="usuarioRecemConfirmadoId()"
+                (recarregar)="carregarPresencas(evento.id)"
+                (validarManual)="confirmarPresencaNaLista(evento, $event)" />
+            }
           } @else {
             <div class="card">
               <div class="estado-vazio">
@@ -657,11 +574,183 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
           }
         </section>
       </div>
+      } @else {
+      <section class="secao-formulario">
+        <div class="card">
+          <div class="topo-operacao">
+            <div>
+              <h3>{{ eventoEmEdicaoId() ? 'Editar Evento ou Aula' : 'Novo Evento ou Aula' }}</h3>
+              <p class="meta">Preencha os dados do evento ou aula e clique em salvar para retornar à portaria.</p>
+            </div>
+            <button type="button" class="btn-secundario" (click)="irParaEventos()">
+              ← Voltar para Eventos
+            </button>
+          </div>
+
+          <form [formGroup]="formEvento" (ngSubmit)="salvarEvento()" class="formulario">
+            <div class="grade-form-evento">
+              <div class="col-form">
+                <label>
+                  <span class="label-topo">
+                    <span>Título</span>
+                    <span class="contador" [class.excedido]="formEvento.controls.titulo.value.length > 150">
+                      {{ formEvento.controls.titulo.value.length }} / 150
+                    </span>
+                  </span>
+                  <input
+                    type="text"
+                    formControlName="titulo"
+                    [class.campo-invalido]="formEvento.controls.titulo.hasError('maxlength')"
+                    placeholder="Ex: Workshop .NET 11" />
+                  @if (formEvento.controls.titulo.hasError('maxlength')) {
+                    <span class="aviso-limite">Limite máximo de 150 caracteres excedido.</span>
+                  }
+                </label>
+
+                <label>
+                  <span class="label-topo">
+                    <span>Apresentador / Palestrante</span>
+                    <span class="contador" [class.excedido]="formEvento.controls.apresentador.value.length > 150">
+                      {{ formEvento.controls.apresentador.value.length }} / 150
+                    </span>
+                  </span>
+                  <input
+                    type="text"
+                    formControlName="apresentador"
+                    [class.campo-invalido]="formEvento.controls.apresentador.hasError('maxlength')"
+                    placeholder="Ex: Prof. João Silva" />
+                  @if (formEvento.controls.apresentador.hasError('maxlength')) {
+                    <span class="aviso-limite">Limite máximo de 150 caracteres excedido.</span>
+                  }
+                </label>
+
+                <label>
+                  <span class="label-topo">
+                    <span>Local</span>
+                    <span class="contador" [class.excedido]="formEvento.controls.local.value.length > 150">
+                      {{ formEvento.controls.local.value.length }} / 150
+                    </span>
+                  </span>
+                  <input
+                    type="text"
+                    formControlName="local"
+                    [class.campo-invalido]="formEvento.controls.local.hasError('maxlength')"
+                    placeholder="Ex: Sala 04 / Auditório" />
+                  @if (formEvento.controls.local.hasError('maxlength')) {
+                    <span class="aviso-limite">Limite máximo de 150 caracteres excedido.</span>
+                  }
+                </label>
+              </div>
+
+              <div class="col-form">
+                <div class="linha-dupla">
+                  <label>
+                    Início
+                    <input type="datetime-local" formControlName="dataHoraInicio" />
+                  </label>
+                  <label>
+                    Término
+                    <input type="datetime-local" formControlName="dataHoraFim" />
+                  </label>
+                </div>
+                @if (terminoAntesDoInicio()) {
+                  <span class="aviso-limite">A data/hora de término deve ser posterior ao início.</span>
+                }
+
+                <div class="linha-tripla">
+                  <label>
+                    Tol. Antes (min)
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      formControlName="toleranciaMinutosAntes"
+                      [class.campo-invalido]="formEvento.controls.toleranciaMinutosAntes.invalid" />
+                  </label>
+                  <label>
+                    Tol. Depois (min)
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      formControlName="toleranciaMinutosDepois"
+                      [class.campo-invalido]="formEvento.controls.toleranciaMinutosDepois.invalid" />
+                  </label>
+                  <label>
+                    Vagas
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      formControlName="capacidadeMaxima"
+                      [class.campo-invalido]="formEvento.controls.capacidadeMaxima.invalid || vagasAbaixoDosInscritos()" />
+                  </label>
+                </div>
+                @if (formEvento.controls.toleranciaMinutosAntes.invalid || formEvento.controls.toleranciaMinutosDepois.invalid) {
+                  <span class="aviso-limite">As tolerâncias devem ser números iguais ou maiores que zero.</span>
+                }
+                @if (formEvento.controls.capacidadeMaxima.invalid) {
+                  <span class="aviso-limite">Informe pelo menos 1 vaga para o evento.</span>
+                } @else if (vagasAbaixoDosInscritos()) {
+                  <span class="aviso-limite">
+                    As vagas não podem ser menores que o total de inscritos confirmados ({{ eventoEmEdicao()?.totalInscritos }}).
+                  </span>
+                }
+                @if (resumoJanelaFormulario(); as resumoJanela) {
+                  <p class="meta">{{ resumoJanela }}</p>
+                }
+
+                <label>
+                  <span class="label-topo">
+                    <span>Descrição (máx. 1000 caracteres)</span>
+                    <span class="contador" [class.excedido]="formEvento.controls.descricao.value.length > 1000">
+                      {{ formEvento.controls.descricao.value.length }} / 1000
+                    </span>
+                  </span>
+                  <textarea
+                    rows="3"
+                    formControlName="descricao"
+                    [class.campo-invalido]="formEvento.controls.descricao.hasError('maxlength')"
+                    placeholder="Resumo da aula ou evento"></textarea>
+                  @if (formEvento.controls.descricao.hasError('maxlength')) {
+                    <span class="aviso-limite">
+                      Limite máximo de 1000 caracteres excedido (remova {{ formEvento.controls.descricao.value.length - 1000 }} caracteres).
+                    </span>
+                  }
+                </label>
+              </div>
+            </div>
+
+            <div class="acoes-formulario">
+              <button
+                type="submit"
+                class="btn-primario"
+                [disabled]="formEvento.invalid || terminoAntesDoInicio() || vagasAbaixoDosInscritos() || salvandoEvento()">
+                @if (eventoEmEdicaoId()) {
+                  {{ salvandoEvento() ? 'Salvando...' : 'Salvar Alterações' }}
+                } @else {
+                  {{ salvandoEvento() ? 'Criando...' : 'Cadastrar Evento' }}
+                }
+              </button>
+              <button type="button" class="btn-cancelar" (click)="cancelarEdicao()">
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+      }
+
+      @if (eventoQrModal(); as eventoQr) {
+        <app-modal-qr-evento
+          [evento]="eventoQr"
+          (fechar)="eventoQrModal.set(null)" />
+      }
     </div>
   `,
   styles: [`
     .admin-container { max-width: 1320px; margin: 0 auto; padding: 1.5rem; }
-    .topo { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid var(--cor-borda); margin-bottom: 1.5rem; }
+    .topo { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid var(--cor-borda); margin-bottom: 1rem; }
     .topo h2 { margin: 0 0 0.25rem; color: var(--cor-texto-principal); }
     .grade-admin { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
     @media (max-width: 980px) { .grade-admin { grid-template-columns: 1fr; } }
@@ -679,48 +768,61 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
     .linha-dupla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
     .linha-tripla { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
     .lista-eventos { display: flex; flex-direction: column; gap: 0.65rem; }
-    .item-evento { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.85rem; border: 1px solid var(--cor-borda); border-radius: var(--raio-md); cursor: pointer; background: var(--cor-superficie); transition: border-color var(--transicao-rapida), background-color var(--transicao-rapida); }
+    .item-evento { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; padding: 0.85rem; border: 1px solid var(--cor-borda); border-radius: var(--raio-md); cursor: pointer; background: var(--cor-superficie); transition: border-color var(--transicao-rapida), background-color var(--transicao-rapida); }
+    .item-evento > div:first-child { flex: 1; min-width: 0; }
+    .acoes-status { flex-shrink: 0; }
     .item-evento:hover { border-color: var(--cor-primaria-borda); background: var(--cor-superficie-suave); }
     .item-evento.selecionado { border-color: var(--cor-primaria); background: var(--cor-primaria-suave); }
     .meta { margin: 0.2rem 0; font-size: 0.8rem; color: var(--cor-texto-suave); }
-    .status-badge { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 0.18rem 0.5rem; border-radius: var(--raio-pill); background: var(--cor-superficie-elevada); color: var(--cor-texto-secundario); }
+    .status-badge { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 700; padding: 0.18rem 0.5rem; border-radius: var(--raio-pill); background: var(--cor-superficie-elevada); color: var(--cor-texto-secundario); }
     .status-badge[data-status="2"] { background: #dcfce7; color: var(--cor-sucesso-hover); }
-    .btn-iniciar { background: var(--cor-sucesso); color: #fff; border: none; padding: 0.42rem 0.7rem; border-radius: var(--raio-sm); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cor-sucesso); flex-shrink: 0; }
+    .ocupacao-linha { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0 0.4rem; }
+    .ocupacao-trilha { flex: 1; height: 5px; border-radius: var(--raio-pill); background: var(--cor-superficie-elevada); overflow: hidden; }
+    .ocupacao-barra { height: 100%; border-radius: var(--raio-pill); background: #10b981; transition: width 0.25s ease; }
+    .ocupacao-barra[data-nivel="medio"] { background: #3b82f6; }
+    .ocupacao-barra[data-nivel="alto"] { background: #f59e0b; }
+    .ocupacao-pct { font-size: 0.72rem; font-weight: 700; color: var(--cor-texto-suave); min-width: 2.1rem; text-align: right; }
+    .ocupacao-pct[data-nivel="alto"] { color: var(--cor-aviso-texto); }
+    .btn-iniciar { background: var(--cor-sucesso); color: #fff; border: none; padding: 0.42rem 0.7rem; border-radius: var(--raio-sm); font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .btn-iniciar:hover:not(:disabled) { background: var(--cor-sucesso-hover); }
-    .btn-encerrar { background: var(--cor-erro); color: #fff; border: none; padding: 0.42rem 0.7rem; border-radius: var(--raio-sm); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .btn-iniciar-inline { padding: 0.48rem 0.9rem; font-size: 0.84rem; }
+    .btn-encerrar { background: var(--cor-erro); color: #fff; border: none; padding: 0.42rem 0.7rem; border-radius: var(--raio-sm); font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .btn-encerrar:hover:not(:disabled) { background: var(--cor-erro-hover); }
     .btn-reabrir { background: var(--cor-aviso); color: #fff; border: none; padding: 0.48rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .btn-reabrir:hover:not(:disabled) { background: var(--cor-aviso-hover); }
-    .aviso-encerrado { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
-    .topo-operacao { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .aviso-encerrado, .aviso-inline { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    .topo-operacao { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+    .prefixo-titulo { display: block; font-size: 0.82rem; font-weight: 600; color: var(--cor-texto-suave); margin-bottom: 0.1rem; }
     .acoes-formulario { display: flex; gap: 0.5rem; }
     .acoes-formulario .btn-primario { flex: 1; }
     .btn-cancelar { background: var(--cor-superficie-elevada); color: var(--cor-texto-corpo); border: 1px solid var(--cor-borda-forte); padding: 0.65rem 0.9rem; border-radius: var(--raio-sm); font-weight: 600; cursor: pointer; }
-    .acoes-evento { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-    .btn-totem { background: var(--cor-escuro-fundo); color: #fff; border: 1px solid var(--cor-escuro-fundo); padding: 0.48rem 0.85rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
-    .btn-totem:hover:not(:disabled) { background: var(--cor-escuro-superficie); }
-    .btn-imagem { background: var(--cor-superficie-suave); color: var(--cor-texto-corpo); border: 1px solid var(--cor-borda-forte); padding: 0.45rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
-    .btn-imagem:hover:not(:disabled) { background: var(--cor-superficie-elevada); }
-    .painel-banner-totem, .painel-cor-totem { display: flex; justify-content: space-between; align-items: center; gap: 0.85rem; flex-wrap: wrap; background: var(--cor-superficie-suave); border: 1px solid var(--cor-borda); border-radius: var(--raio-md); padding: 0.7rem 0.85rem; margin-bottom: 1rem; }
-    .thumb-banner { width: 42px; height: 58px; object-fit: cover; border-radius: 5px; border: 1px solid var(--cor-borda-forte); background: var(--cor-escuro-fundo); }
-    .banner-info, .cor-cabecalho { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.84rem; }
-    .banner-acoes, .cor-controles { display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center; }
-    .grupo-ajuste { display: inline-flex; background: var(--cor-superficie-elevada); border-radius: var(--raio-sm); padding: 2px; gap: 2px; }
-    .grupo-ajuste button { border: none; background: transparent; color: var(--cor-texto-secundario); padding: 0.35rem 0.65rem; border-radius: 4px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
-    .grupo-ajuste button.ativo { background: var(--cor-superficie); color: var(--cor-texto-principal); box-shadow: var(--sombra-card); }
-    .seletor-cor { flex-direction: row; align-items: center; gap: 0.45rem; background: var(--cor-superficie); border: 1px solid var(--cor-borda-forte); border-radius: var(--raio-sm); padding: 0.25rem 0.5rem; cursor: pointer; }
-    .seletor-cor input[type="color"] { width: 24px; height: 24px; padding: 0; border: none; background: transparent; cursor: pointer; }
-    .codigo-cor { font-family: var(--fonte-mono); font-size: 0.78rem; color: var(--cor-texto-corpo); }
-    .paleta-cores { display: flex; align-items: center; gap: 0.35rem; }
-    .swatch-cor { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--cor-borda-forte); padding: 0; cursor: pointer; }
-    .swatch-cor:hover { transform: scale(1.12); }
-    .swatch-cor.ativa { border-color: var(--cor-primaria); box-shadow: 0 0 0 2px var(--cor-primaria-borda); }
-    .btn-pdf { background: var(--cor-sucesso-fundo); color: var(--cor-sucesso); border: 1px solid var(--cor-sucesso-borda); padding: 0.45rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
-    .btn-pdf:hover:not(:disabled) { background: #dcfce7; }
-    .btn-editar { background: var(--cor-primaria-suave); color: var(--cor-primaria-hover); border: 1px solid var(--cor-primaria-borda); padding: 0.45rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
-    .btn-editar:hover:not(:disabled) { background: #dbeafe; }
-    .btn-excluir { background: var(--cor-erro-fundo); color: var(--cor-erro-hover); border: 1px solid var(--cor-erro-borda); padding: 0.45rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
-    .btn-excluir:hover:not(:disabled) { background: #fee2e2; }
+    .acoes-evento { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+    .btn-totem { background: var(--cor-escuro-fundo); color: #f8fafc; border: 1px solid var(--cor-borda-forte); padding: 0.45rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-totem:hover:not(:disabled) { background: var(--cor-escuro-superficie); border-color: var(--cor-primaria-borda); }
+    .btn-acao-neutra { background: var(--cor-superficie-suave); color: var(--cor-texto-principal); border: 1px solid var(--cor-borda-forte); padding: 0.45rem 0.75rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-acao-neutra:hover:not(:disabled) { background: var(--cor-superficie-elevada); border-color: var(--cor-primaria-borda); }
+    .sub-abas-evento { display: flex; gap: 0.35rem; flex-wrap: wrap; border-bottom: 1px solid var(--cor-borda); margin-bottom: 1rem; padding-bottom: 0.5rem; }
+    .sub-aba-btn { display: inline-flex; align-items: center; gap: 0.35rem; background: transparent; border: 1px solid transparent; color: var(--cor-texto-secundario); padding: 0.42rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.83rem; font-weight: 600; cursor: pointer; }
+    .sub-aba-btn:hover { background: var(--cor-superficie-suave); color: var(--cor-texto-principal); }
+    .sub-aba-btn.ativa { background: var(--cor-primaria-suave); color: var(--cor-info-texto); border-color: var(--cor-primaria-borda); }
+    .barra-resumo-totem { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; background: var(--cor-superficie-suave); border: 1px solid var(--cor-borda); border-radius: var(--raio-md); padding: 0.6rem 0.85rem; margin-bottom: 0.9rem; cursor: pointer; text-align: left; color: var(--cor-texto-principal); font-size: 0.82rem; }
+    .barra-resumo-totem:hover { border-color: var(--cor-primaria-borda); background: var(--cor-superficie-elevada); }
+    .resumo-totem-texto { display: inline-flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; color: var(--cor-texto-secundario); }
+    .resumo-totem-texto strong { color: var(--cor-texto-principal); }
+    .resumo-seta { color: var(--cor-texto-suave); }
+    .resumo-cor-chip { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--cor-borda-forte); display: inline-block; }
+    .resumo-hex { font-family: var(--fonte-mono); font-size: 0.76rem; }
+    .resumo-totem-editar { font-weight: 600; color: var(--cor-info-texto); }
+    .grupo-ajuste { display: inline-flex; background: var(--cor-superficie-elevada); border-radius: var(--raio-sm); padding: 2px; gap: 2px; border: 1px solid var(--cor-borda); }
+    .grupo-ajuste button { border: 1px solid transparent; background: transparent; color: var(--cor-texto-secundario); padding: 0.35rem 0.65rem; border-radius: 4px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+    .grupo-ajuste button.ativo { background: var(--cor-superficie); color: var(--cor-texto-principal); border-color: var(--cor-borda-forte); box-shadow: var(--sombra-card); }
+    .btn-pdf { background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); border: 1px solid var(--cor-sucesso-borda); padding: 0.45rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-pdf:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-editar { background: var(--cor-primaria-suave); color: var(--cor-info-texto); border: 1px solid var(--cor-primaria-borda); padding: 0.45rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-editar:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-excluir { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); border: 1px solid var(--cor-erro-borda); padding: 0.45rem 0.8rem; border-radius: var(--raio-sm); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-excluir:hover:not(:disabled) { filter: brightness(1.08); }
     .signalr-status { font-size: 0.8rem; font-weight: 600; color: var(--cor-texto-suave); }
     .signalr-status.online { color: var(--cor-sucesso); }
     .grade-totem { display: grid; grid-template-columns: 1.1fr 1fr; gap: 1.25rem; }
@@ -733,6 +835,28 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
     .fallback-form h4 { margin: 0 0 0.25rem; font-size: 0.92rem; }
     .linha-fallback { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
     .linha-fallback input { flex: 1; }
+    .menu-horizontal { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio-md); padding: 0.45rem 0.65rem; margin-bottom: 1.25rem; box-shadow: var(--sombra-card); }
+    .menu-horizontal-itens { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+    .menu-h-btn { display: inline-flex; align-items: center; gap: 0.4rem; border: 1px solid transparent; background: transparent; color: var(--cor-texto-secundario); padding: 0.48rem 0.85rem; border-radius: var(--raio-sm); font-size: 0.86rem; font-weight: 600; cursor: pointer; }
+    .menu-h-btn:hover:not(:disabled) { background: var(--cor-superficie-elevada); color: var(--cor-texto-principal); }
+    .menu-h-btn.ativo { background: var(--cor-primaria); color: #fff; }
+    .menu-h-badge { font-size: 0.74rem; padding: 0.08rem 0.45rem; border-radius: var(--raio-pill); background: rgba(148, 163, 184, 0.22); color: inherit; }
+    .menu-h-btn.ativo .menu-h-badge { background: rgba(255, 255, 255, 0.24); }
+    .topo-lista-eventos { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.65rem; }
+    .topo-lista-eventos h3 { margin: 0; }
+    .busca-eventos { position: relative; margin-bottom: 0.55rem; }
+    .busca-eventos input { padding-right: 2rem; min-height: 38px; font-size: 0.86rem; }
+    .btn-limpar-busca { position: absolute; right: 0.4rem; top: 50%; transform: translateY(-50%); border: none; background: transparent; color: var(--cor-texto-suave); font-size: 1.1rem; cursor: pointer; padding: 0.1rem 0.35rem; }
+    .filtros-status { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+    .pill-filtro { border: 1px solid var(--cor-borda); background: var(--cor-superficie-suave); color: var(--cor-texto-secundario); padding: 0.26rem 0.62rem; border-radius: var(--raio-pill); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
+    .pill-filtro:hover { border-color: var(--cor-borda-forte); color: var(--cor-texto-principal); }
+    .pill-filtro.ativo { background: var(--cor-primaria); border-color: var(--cor-primaria); color: #ffffff; }
+    .lista-eventos-scroll { max-height: calc(100vh - 265px); overflow-y: auto; padding-right: 0.3rem; scrollbar-width: thin; }
+    @media (max-width: 980px) { .lista-eventos-scroll { max-height: none; } }
+    .secao-formulario { max-width: 960px; margin: 0 auto; }
+    .grade-form-evento { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 820px) { .grade-form-evento { grid-template-columns: 1fr; } }
+    .col-form { display: flex; flex-direction: column; gap: 0.85rem; }
   `]
 })
 export class PainelAdminComponent implements OnInit, OnDestroy {
@@ -746,12 +870,37 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvasTotem');
   private mediaStream: MediaStream | null = null;
   private timerRelogio: ReturnType<typeof setInterval> | null = null;
+  private timerDestaquePresenca: ReturnType<typeof setTimeout> | null = null;
   private sincronizacaoExpiracaoPendente = false;
 
   protected readonly EnumStatusEvento = EnumStatusEvento;
   readonly agoraMs = signal(Date.now());
+  readonly secaoAtiva = signal<'eventos' | 'formulario'>('eventos');
+  readonly subAbaEvento = signal<'portaria' | 'presencas' | 'totem'>('portaria');
+  readonly filtroStatus = signal<'todos' | 'abertos' | 'agendados' | 'encerrados'>('todos');
+  readonly buscaEventos = signal('');
   readonly eventos = signal<EventoAulaResponse[]>([]);
+  readonly eventosFiltrados = computed(() => {
+    const termo = this.buscaEventos().trim().toLowerCase();
+    const status = this.filtroStatus();
+
+    return this.eventos().filter((e) => {
+      if (status === 'abertos' && e.status !== EnumStatusEvento.EmAndamento) return false;
+      if (status === 'agendados' && e.status !== EnumStatusEvento.Agendado) return false;
+      if (
+        status === 'encerrados' &&
+        e.status !== EnumStatusEvento.Encerrado &&
+        e.status !== EnumStatusEvento.Cancelado
+      ) {
+        return false;
+      }
+
+      if (!termo) return true;
+      return `${e.titulo} ${e.local} ${e.apresentador ?? ''}`.toLowerCase().includes(termo);
+    });
+  });
   readonly eventoSelecionado = signal<EventoAulaResponse | null>(null);
+  readonly eventoQrModal = signal<EventoAulaResponse | null>(null);
   readonly eventoEmEdicaoId = signal<string | null>(null);
   readonly eventoEmEdicao = signal<EventoAulaResponse | null>(null);
   readonly inscritos = signal<InscritoPresencaDto[]>([]);
@@ -763,6 +912,8 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   readonly opcoesMinutosReabertura = [15, 30, 60, 120];
   readonly cameraTotemAtiva = signal(false);
   readonly validandoRosto = signal(false);
+  readonly validandoDocumentoLista = signal<string | null>(null);
+  readonly usuarioRecemConfirmadoId = signal<string | null>(null);
   readonly ultimoResultadoCheckIn = signal<CheckInResponse | null>(null);
   readonly mensagemErro = signal<string | null>(null);
   readonly mensagemSucesso = signal<string | null>(null);
@@ -801,6 +952,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
       const notificacao = this.signalRService.ultimoCheckInRecebido();
       const eventoAtual = this.eventoSelecionado();
       if (notificacao && eventoAtual && notificacao.eventoAulaId === eventoAtual.id) {
+        this.marcarUsuarioRecemConfirmado(notificacao.usuarioId);
         this.carregarPresencas(eventoAtual.id);
       }
     });
@@ -830,11 +982,61 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
       clearInterval(this.timerRelogio);
       this.timerRelogio = null;
     }
+    if (this.timerDestaquePresenca !== null) {
+      clearTimeout(this.timerDestaquePresenca);
+      this.timerDestaquePresenca = null;
+    }
     this.desligarCameraTotem();
     const atual = this.eventoSelecionado();
     if (atual) {
       await this.signalRService.sairEDesconectar(atual.id);
     }
+  }
+
+  irParaEventos(): void {
+    this.secaoAtiva.set('eventos');
+  }
+
+  abrirNovoEvento(): void {
+    if (this.eventoEmEdicaoId()) {
+      this.eventoEmEdicaoId.set(null);
+      this.eventoEmEdicao.set(null);
+      this.resetarFormularioEvento();
+    }
+    this.secaoAtiva.set('formulario');
+  }
+
+  limparFiltrosEventos(): void {
+    this.buscaEventos.set('');
+    this.filtroStatus.set('todos');
+  }
+
+  definirSubAbaEvento(aba: 'portaria' | 'presencas' | 'totem'): void {
+    if (aba !== 'portaria') {
+      this.desligarCameraTotem();
+    }
+    this.subAbaEvento.set(aba);
+  }
+
+  abrirReaberturaNoPainel(evento: EventoAulaResponse): void {
+    this.subAbaEvento.set('portaria');
+    void this.selecionarEvento(evento);
+  }
+
+  abrirModalQr(evento: EventoAulaResponse): void {
+    this.eventoQrModal.set(evento);
+  }
+
+  percentualVagas(evento: EventoAulaResponse): number {
+    if (!evento.capacidadeMaxima || evento.capacidadeMaxima <= 0) return 0;
+    return Math.min(100, Math.round((evento.totalInscritos / evento.capacidadeMaxima) * 100));
+  }
+
+  nivelOcupacao(evento: EventoAulaResponse): 'baixo' | 'medio' | 'alto' {
+    const pct = this.percentualVagas(evento);
+    if (pct >= 90) return 'alto';
+    if (pct >= 75) return 'medio';
+    return 'baixo';
   }
 
   totalPresentes(): number {
@@ -954,6 +1156,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
         this.resetarFormularioEvento();
         this.mensagemSucesso.set('Evento cadastrado com sucesso.');
         this.carregarEventos();
+        this.secaoAtiva.set('eventos');
         this.selecionarEvento(novo);
       },
       error: (err) => {
@@ -968,6 +1171,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     this.mensagemSucesso.set(null);
     this.eventoEmEdicaoId.set(evento.id);
     this.eventoEmEdicao.set(evento);
+    this.secaoAtiva.set('formulario');
     this.formEvento.patchValue({
       titulo: evento.titulo,
       apresentador: evento.apresentador ?? '',
@@ -982,10 +1186,42 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  duplicarEvento(evento: EventoAulaResponse): void {
+    this.mensagemErro.set(null);
+    this.eventoEmEdicaoId.set(null);
+    this.eventoEmEdicao.set(null);
+    this.secaoAtiva.set('formulario');
+
+    const umDiaMs = 86_400_000;
+    const inicioOrig = new Date(evento.dataHoraInicio).getTime();
+    const fimOrig = new Date(evento.dataHoraFim).getTime();
+    const inicioNovo = Number.isNaN(inicioOrig)
+      ? ''
+      : this.formatarParaDatetimeLocal(new Date(inicioOrig + umDiaMs).toISOString());
+    const fimNovo = Number.isNaN(fimOrig)
+      ? ''
+      : this.formatarParaDatetimeLocal(new Date(fimOrig + umDiaMs).toISOString());
+
+    this.formEvento.patchValue({
+      titulo: `Cópia — ${evento.titulo}`.slice(0, 150),
+      apresentador: evento.apresentador ?? '',
+      local: evento.local,
+      descricao: evento.descricao,
+      dataHoraInicio: inicioNovo,
+      dataHoraFim: fimNovo,
+      toleranciaMinutosAntes: evento.toleranciaMinutosAntes ?? 15,
+      toleranciaMinutosDepois: evento.toleranciaMinutosDepois ?? 30,
+      capacidadeMaxima: evento.capacidadeMaxima
+    });
+    this.mensagemSucesso.set('Dados copiados para um novo evento. Ajuste as datas e clique em Cadastrar Evento.');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   cancelarEdicao(): void {
     this.eventoEmEdicaoId.set(null);
     this.eventoEmEdicao.set(null);
     this.resetarFormularioEvento();
+    this.secaoAtiva.set('eventos');
   }
 
   abrirJanelaTotem(evento: EventoAulaResponse): void {
@@ -1432,6 +1668,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (res) => {
           this.ultimoResultadoCheckIn.set(res);
+          this.marcarUsuarioRecemConfirmado(res.usuarioId);
           this.documentoFallback = '';
           this.carregarPresencas(evento.id);
         },
@@ -1439,5 +1676,39 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
           this.mensagemErro.set(err.error?.erro ?? 'Falha no check-in manual.');
         }
       });
+  }
+
+  confirmarPresencaNaLista(evento: EventoAulaResponse, item: InscritoPresencaDto): void {
+    if (item.presente || this.validandoDocumentoLista()) return;
+
+    this.validandoDocumentoLista.set(item.documento);
+    this.mensagemErro.set(null);
+
+    this.checkInService
+      .checkInManual(evento.id, { documentoParticipante: item.documento })
+      .subscribe({
+        next: (res) => {
+          this.validandoDocumentoLista.set(null);
+          this.ultimoResultadoCheckIn.set(res);
+          this.marcarUsuarioRecemConfirmado(res.usuarioId);
+          this.mensagemSucesso.set(res.mensagem);
+          this.carregarPresencas(evento.id);
+        },
+        error: (err) => {
+          this.validandoDocumentoLista.set(null);
+          this.mensagemErro.set(err.error?.erro ?? 'Falha ao confirmar presença manual.');
+        }
+      });
+  }
+
+  private marcarUsuarioRecemConfirmado(usuarioId: string): void {
+    this.usuarioRecemConfirmadoId.set(usuarioId);
+    if (this.timerDestaquePresenca !== null) {
+      clearTimeout(this.timerDestaquePresenca);
+    }
+    this.timerDestaquePresenca = setTimeout(() => {
+      this.usuarioRecemConfirmadoId.set(null);
+      this.timerDestaquePresenca = null;
+    }, 12_000);
   }
 }
