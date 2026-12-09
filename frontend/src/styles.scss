@@ -222,7 +222,7 @@ button:disabled {
 
 .btn-perigo {
   background: var(--cor-erro-fundo);
-  color: var(--cor-erro-hover);
+  color: var(--cor-erro-texto);
   border: 1px solid var(--cor-erro-borda);
   padding: 0.65rem 1rem;
   border-radius: var(--raio-sm);
@@ -231,7 +231,7 @@ button:disabled {
 }
 
 .btn-perigo:hover:not(:disabled) {
-  background: #fee2e2;
+  filter: brightness(1.08);
 }
 
 .acoes-topo {
@@ -821,6 +821,9 @@ button:disabled {
 .auth-link-card {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   gap: 0.2rem;
   padding: 0.75rem 0.85rem;
   border-radius: var(--raio-md);
