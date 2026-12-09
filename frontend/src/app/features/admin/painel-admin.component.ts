@@ -579,6 +579,7 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
                   (alterarModoOperacao)="definirModoOperacaoTotem(evento.id, $event)"
                   (alterarSom)="definirSomTotem($event)"
                   (alterarCooldown)="definirCooldownTotem(evento.id, $event)"
+                  (aplicarApenasNesteEvento)="aplicarVisualTotemApenasNesteEvento(evento)"
                   (aplicarATodosEventos)="aplicarVisualTotemATodos()"
                   (restaurarPadrao)="restaurarPadraoTotem(evento.id)"
                   (abrirTotem)="abrirJanelaTotem(evento)" />
@@ -1578,6 +1579,33 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     const valor = segundos === 3 || segundos === 6 ? segundos : 4;
     this.cooldownTotemAtual.set(valor);
     localStorage.setItem(`olhar_presente_totem_cooldown_${eventoId}`, String(valor));
+  }
+
+  aplicarVisualTotemApenasNesteEvento(evento: EventoAulaResponse): void {
+    const imagem = this.imagemTotemAtual();
+    const ajuste = this.modoAjusteImagemAtual();
+    const cor = this.corFundoTotemAtual();
+    const modo = this.modoOperacaoTotemAtual();
+    const cooldown = String(this.cooldownTotemAtual());
+
+    try {
+      if (imagem) {
+        localStorage.setItem(`olhar_presente_totem_imagem_${evento.id}`, imagem);
+      } else {
+        localStorage.removeItem(`olhar_presente_totem_imagem_${evento.id}`);
+      }
+      localStorage.setItem(`olhar_presente_totem_ajuste_${evento.id}`, ajuste);
+      localStorage.setItem(`olhar_presente_totem_cor_${evento.id}`, cor);
+      localStorage.setItem(`olhar_presente_totem_modo_${evento.id}`, modo);
+      localStorage.setItem(`olhar_presente_totem_cooldown_${evento.id}`, cooldown);
+      localStorage.setItem('olhar_presente_totem_som', this.somTotemAtivo() ? '1' : '0');
+      localStorage.setItem(`olhar_presente_totem_atualizado_${evento.id}`, String(Date.now()));
+
+      this.mensagemErro.set(null);
+      this.mensagemSucesso.set(`Visual do totem aplicado apenas para o evento "${evento.titulo}".`);
+    } catch {
+      this.mensagemErro.set('Não foi possível salvar o visual do totem neste evento por limite de armazenamento local.');
+    }
   }
 
   aplicarVisualTotemATodos(): void {
