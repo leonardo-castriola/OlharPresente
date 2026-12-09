@@ -101,8 +101,14 @@ var politicaBiometria = builder.Configuration
     .Get<PoliticaRetencaoBiometriaOptions>() ?? new PoliticaRetencaoBiometriaOptions();
 builder.Services.AddSingleton(politicaBiometria);
 
+var cadastroAdministradorOptions = builder.Configuration
+    .GetSection(CadastroAdministradorOptions.Secao)
+    .Get<CadastroAdministradorOptions>() ?? new CadastroAdministradorOptions();
+builder.Services.AddSingleton(cadastroAdministradorOptions);
+
 // Casos de Uso (Application)
 builder.Services.AddScoped<RegistrarUsuarioUseCase>();
+builder.Services.AddScoped<RegistrarAdministradorUseCase>();
 builder.Services.AddScoped<AlterarPerfilUsuarioUseCase>();
 builder.Services.AddScoped<LoginUseCase>();
 builder.Services.AddScoped<CadastrarBiometriaUseCase>();

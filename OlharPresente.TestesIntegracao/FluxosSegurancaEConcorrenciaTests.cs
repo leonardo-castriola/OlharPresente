@@ -742,6 +742,43 @@ public class FluxosSegurancaEConcorrenciaTests(OlharPresenteWebAppFactory factor
         Assert.Equal(80, encerrado.CapacidadeMaxima);
     }
 
+    [Fact]
+    public async Task CadastroAdministrador_ComCodigoInvalidoDeveFalharEComCodigoValidoDevePermitirAcessoAdmin()
+    {
+        using var client = factory.CreateClient();
+        var sufixo = Guid.NewGuid().ToString("N")[..10];
+        var email = $"it_adm_{sufixo}@teste.com";
+        var doc = $"ITADM{sufixo}";
+        Guid? adminCriadoId = null;
+
+        try
+        {
+            var respInvalido = await client.PostAsJsonAsync(
+                "/api/autenticacao/registrar-administrador",
+                new RegistrarAdministradorRequest("Admin IT", email, doc, "SenhaSegura123!", "CODIGO-ERRADO"));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, respInvalido.StatusCode);
+
+            var respValido = await client.PostAsJsonAsync(
+                "/api/autenticacao/registrar-administrador",
+                new RegistrarAdministradorRequest("Admin IT", email, doc, "SenhaSegura123!", "CODIGO-ADMIN-TESTE-IT"));
+            Assert.Equal(HttpStatusCode.Created, respValido.StatusCode);
+
+            var auth = await respValido.Content.ReadFromJsonAsync<AuthResponse>();
+            Assert.NotNull(auth);
+            adminCriadoId = auth!.UsuarioId;
+            Assert.Equal(EnumPerfilUsuario.Administrador, auth.Perfil);
+
+            // Token recebido deve acessar rotas administrativas imediatamente
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+            var respAdmin = await client.GetAsync("/api/eventos/gerenciar");
+            Assert.Equal(HttpStatusCode.OK, respAdmin.StatusCode);
+        }
+        finally
+        {
+            await LimparDadosTesteAsync(usuarioIds: adminCriadoId.HasValue ? [adminCriadoId.Value] : []);
+        }
+    }
+
     private async Task<(Usuario Usuario, string Token)> CriarUsuarioNoBancoAsync(EnumPerfilUsuario perfil)
     {
         using var scope = factory.Services.CreateScope();

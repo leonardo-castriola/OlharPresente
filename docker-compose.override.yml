@@ -24,6 +24,7 @@ services:
       Database__AplicarMigrationsNoStartup: "true"
       DemoSeed__Habilitado: ${DEMO_SEED_HABILITADO:-true}
       DemoSeed__AtualizarHorariosNaInicializacao: ${DEMO_SEED_ATUALIZAR_HORARIOS:-true}
+      CadastroAdministrador__CodigoAutorizacao: ${CADASTRO_ADMIN_CODIGO:-OLHAR-ADMIN-2026}
     ports:
       - "${API_PORT:-5295}:8080"
 

@@ -63,6 +63,7 @@ services:
       AdminInicial__Senha: ${ADMIN_INICIAL_SENHA:-}
       AdminInicial__NomeCompleto: ${ADMIN_INICIAL_NOME:-}
       AdminInicial__Documento: ${ADMIN_INICIAL_DOCUMENTO:-}
+      CadastroAdministrador__CodigoAutorizacao: ${CADASTRO_ADMIN_CODIGO:-}
       BiometriaGovernanca__DiasRetencao: ${BIOMETRIA_DIAS_RETENCAO:-365}
       BiometriaGovernanca__VersaoTermoAtual: ${BIOMETRIA_VERSAO_TERMO:-1.0}
       ProxyReverso__ProxiesConfiaveisCsv: ${PROXY_PROXIES_CONFIAVEIS:-}

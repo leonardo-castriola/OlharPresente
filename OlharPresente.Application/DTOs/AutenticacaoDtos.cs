@@ -8,6 +8,13 @@ public record RegistrarUsuarioRequest(
     string Documento,
     string Senha);
 
+public record RegistrarAdministradorRequest(
+    string NomeCompleto,
+    string Email,
+    string Documento,
+    string Senha,
+    string CodigoAutorizacao);
+
 public record AlterarPerfilUsuarioRequest(
     EnumPerfilUsuario NovoPerfil);
 
