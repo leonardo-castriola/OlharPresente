@@ -556,19 +556,32 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
                 }
               } @else if (subAbaEvento() === 'totem') {
                 <app-personalizar-totem
+                  [tituloEvento]="evento.titulo"
+                  [apresentador]="evento.apresentador ?? null"
+                  [localEvento]="evento.local"
+                  [podeAbrirTotem]="evento.status === EnumStatusEvento.EmAndamento && !prazoEventoExpirado(evento)"
+                  [totalEventos]="eventos().length"
                   [imagemUrl]="imagemTotemAtual()"
                   [infoImagem]="infoImagemTotem()"
                   [modoAjusteImagem]="modoAjusteImagemAtual()"
                   [corFundo]="corFundoTotemAtual()"
                   [modoOperacao]="modoOperacaoTotemAtual()"
+                  [somAtivo]="somTotemAtivo()"
+                  [cooldownSegundos]="cooldownTotemAtual()"
                   [coresSugeridas]="coresSugeridas"
                   (selecionarImagem)="aoSelecionarImagemTotem($event, evento.id)"
+                  (soltarImagem)="aoSoltarImagemTotem($event, evento.id)"
                   (carregarPreviewImagem)="aoCarregarPreviewImagem($event)"
                   (removerImagem)="removerImagemTotem(evento.id)"
                   (alterarModoAjuste)="definirModoAjusteImagem(evento.id, $event)"
                   (alterarCorInput)="aoAlterarCorFundoTotem($event, evento.id)"
                   (alterarCor)="definirCorFundoTotem(evento.id, $event)"
-                  (alterarModoOperacao)="definirModoOperacaoTotem(evento.id, $event)" />
+                  (alterarModoOperacao)="definirModoOperacaoTotem(evento.id, $event)"
+                  (alterarSom)="definirSomTotem($event)"
+                  (alterarCooldown)="definirCooldownTotem(evento.id, $event)"
+                  (aplicarATodosEventos)="aplicarVisualTotemATodos()"
+                  (restaurarPadrao)="restaurarPadraoTotem(evento.id)"
+                  (abrirTotem)="abrirJanelaTotem(evento)" />
               }
             </div>
 
@@ -1050,11 +1063,15 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   readonly modoAjusteImagemAtual = signal<'cover' | 'contain'>('cover');
   readonly corFundoTotemAtual = signal<string>('#0f172a');
   readonly modoOperacaoTotemAtual = signal<'atendente' | 'autoatendimento'>('atendente');
+  readonly somTotemAtivo = signal<boolean>(true);
+  readonly cooldownTotemAtual = signal<number>(4);
 
   readonly coresSugeridas = [
     { nome: 'Azul Noite (Padrão)', hex: '#0f172a' },
     { nome: 'Ardósia Escuro', hex: '#1e293b' },
+    { nome: 'Grafite', hex: '#18181b' },
     { nome: 'Azul Royal', hex: '#1e3a8a' },
+    { nome: 'Índigo', hex: '#312e81' },
     { nome: 'Esmeralda', hex: '#064e3b' },
     { nome: 'Cinza Suave', hex: '#f1f5f9' },
     { nome: 'Branco', hex: '#ffffff' }
@@ -1457,10 +1474,17 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     const input = event.target as HTMLInputElement;
     const arquivo = input.files?.[0];
     if (!arquivo) return;
+    this.processarArquivoImagemTotem(arquivo, eventoId);
+    input.value = '';
+  }
 
+  aoSoltarImagemTotem(arquivo: File, eventoId: string): void {
+    this.processarArquivoImagemTotem(arquivo, eventoId);
+  }
+
+  private processarArquivoImagemTotem(arquivo: File, eventoId: string): void {
     if (!arquivo.type.startsWith('image/')) {
       this.mensagemErro.set('Selecione um arquivo de imagem válido (PNG, JPG ou WebP).');
-      input.value = '';
       return;
     }
 
@@ -1499,7 +1523,6 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
       } else {
         salvar(dataUrl);
       }
-      input.value = '';
     };
     reader.readAsDataURL(arquivo);
   }
@@ -1536,11 +1559,76 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     this.corFundoTotemAtual.set(corSalva || '#0f172a');
     const modoSalvo = localStorage.getItem(`olhar_presente_totem_modo_${eventoId}`);
     this.modoOperacaoTotemAtual.set(modoSalvo === 'autoatendimento' ? 'autoatendimento' : 'atendente');
+    this.somTotemAtivo.set(localStorage.getItem('olhar_presente_totem_som') !== '0');
+    const cooldownSalvo = Number(localStorage.getItem(`olhar_presente_totem_cooldown_${eventoId}`));
+    this.cooldownTotemAtual.set(cooldownSalvo === 3 || cooldownSalvo === 6 ? cooldownSalvo : 4);
   }
 
   definirModoOperacaoTotem(eventoId: string, modo: 'atendente' | 'autoatendimento'): void {
     this.modoOperacaoTotemAtual.set(modo);
     localStorage.setItem(`olhar_presente_totem_modo_${eventoId}`, modo);
+  }
+
+  definirSomTotem(ativo: boolean): void {
+    this.somTotemAtivo.set(ativo);
+    localStorage.setItem('olhar_presente_totem_som', ativo ? '1' : '0');
+  }
+
+  definirCooldownTotem(eventoId: string, segundos: number): void {
+    const valor = segundos === 3 || segundos === 6 ? segundos : 4;
+    this.cooldownTotemAtual.set(valor);
+    localStorage.setItem(`olhar_presente_totem_cooldown_${eventoId}`, String(valor));
+  }
+
+  aplicarVisualTotemATodos(): void {
+    const lista = this.eventos();
+    if (lista.length <= 1) return;
+    const confirmou = window.confirm(
+      `Aplicar o visual atual do totem (banner, cor, modo e intervalo) para todos os ${lista.length} eventos cadastrados?`
+    );
+    if (!confirmou) return;
+
+    const imagem = this.imagemTotemAtual();
+    const ajuste = this.modoAjusteImagemAtual();
+    const cor = this.corFundoTotemAtual();
+    const modo = this.modoOperacaoTotemAtual();
+    const cooldown = String(this.cooldownTotemAtual());
+
+    try {
+      for (const ev of lista) {
+        if (imagem) {
+          localStorage.setItem(`olhar_presente_totem_imagem_${ev.id}`, imagem);
+        } else {
+          localStorage.removeItem(`olhar_presente_totem_imagem_${ev.id}`);
+        }
+        localStorage.setItem(`olhar_presente_totem_ajuste_${ev.id}`, ajuste);
+        localStorage.setItem(`olhar_presente_totem_cor_${ev.id}`, cor);
+        localStorage.setItem(`olhar_presente_totem_modo_${ev.id}`, modo);
+        localStorage.setItem(`olhar_presente_totem_cooldown_${ev.id}`, cooldown);
+      }
+      this.mensagemErro.set(null);
+      this.mensagemSucesso.set(`Visual do totem aplicado a todos os ${lista.length} eventos.`);
+    } catch {
+      this.mensagemErro.set('Não foi possível replicar a imagem para todos os eventos por limite de armazenamento local.');
+    }
+  }
+
+  restaurarPadraoTotem(eventoId: string): void {
+    localStorage.removeItem(`olhar_presente_totem_imagem_${eventoId}`);
+    localStorage.setItem(`olhar_presente_totem_ajuste_${eventoId}`, 'cover');
+    localStorage.setItem(`olhar_presente_totem_cor_${eventoId}`, '#0f172a');
+    localStorage.setItem(`olhar_presente_totem_modo_${eventoId}`, 'atendente');
+    localStorage.setItem(`olhar_presente_totem_cooldown_${eventoId}`, '4');
+    localStorage.setItem('olhar_presente_totem_som', '1');
+
+    this.imagemTotemAtual.set(null);
+    this.infoImagemTotem.set(null);
+    this.modoAjusteImagemAtual.set('cover');
+    this.corFundoTotemAtual.set('#0f172a');
+    this.modoOperacaoTotemAtual.set('atendente');
+    this.cooldownTotemAtual.set(4);
+    this.somTotemAtivo.set(true);
+    this.mensagemSucesso.set('Personalização do totem restaurada para o padrão.');
   }
 
   aoAlterarCorFundoTotem(event: Event, eventoId: string): void {
