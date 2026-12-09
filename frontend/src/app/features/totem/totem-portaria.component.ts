@@ -30,6 +30,8 @@ import {
 } from './detector-aproximacao';
 import { FeedbackSonoroTotem } from './feedback-sonoro-totem';
 import { gerarQrCodeSvg } from '../admin/qr-svg-generator';
+import { ModalQrEventoComponent } from '../admin/modal-qr-evento.component';
+import { TotemListaAtendenteComponent } from './totem-lista-atendente.component';
 
 interface NativeFaceDetector {
   detect(source: HTMLVideoElement): Promise<Array<{ boundingBox?: { width: number } }>>;
@@ -48,7 +50,13 @@ interface CameraDispositivo {
 @Component({
   selector: 'app-totem-portaria',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DatePipe,
+    TotemListaAtendenteComponent,
+    ModalQrEventoComponent
+  ],
   template: `
     <div
       class="totem-backdrop"
@@ -75,8 +83,12 @@ interface CameraDispositivo {
           </div>
         </div>
       } @else if (evento(); as ev) {
-        <div class="layout-totem" [class.modo-autoatendimento]="ehAutoatendimento()">
+        <div
+          class="layout-totem"
+          [class.modo-autoatendimento]="ehAutoatendimento()"
+          [class.sem-banner]="!ehAutoatendimento() && bannerOcultoAtendente()">
           <!-- COLUNA ESQUERDA: IMAGEM / BANNER DO EVENTO (SOMENTE VISUALIZAÇÃO) -->
+          @if (ehAutoatendimento() || !bannerOcultoAtendente()) {
           <aside class="coluna-imagem">
             <div
               class="card-imagem"
@@ -101,6 +113,7 @@ interface CameraDispositivo {
               }
             </div>
           </aside>
+          }
 
           <!-- COLUNA DIREITA: CABEÇALHO, CÂMERA/CHECK-IN E (NO MODO ATENDENTE) LISTA DE PRESENÇA -->
           <main class="coluna-operacao">
@@ -138,6 +151,27 @@ interface CameraDispositivo {
                     }
                   </span>
                   @if (!ehAutoatendimento()) {
+                    <button
+                      type="button"
+                      class="btn-tela-cheia"
+                      [class.ativo]="autoCapturaAtendente()"
+                      [attr.aria-pressed]="autoCapturaAtendente()"
+                      title="Ativar ou desativar captura automática por aproximação no Modo Atendente"
+                      (click)="alternarAutoCapturaAtendente()">
+                      {{ autoCapturaAtendente() ? 'Auto-captura: On' : 'Auto-captura: Off' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-tela-cheia"
+                      (click)="alternarBannerAtendente()">
+                      {{ bannerOcultoAtendente() ? 'Mostrar Banner' : 'Ocultar Banner' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-tela-cheia"
+                      (click)="mostrarModalQr.set(true)">
+                      QR Inscrição
+                    </button>
                     <button
                       type="button"
                       class="btn-tela-cheia"
@@ -307,16 +341,16 @@ interface CameraDispositivo {
                               Identificando rosto...
                             } @else if (redeOffline()) {
                               Sem conexão — aguardando rede...
-                            } @else if (ehAutoatendimento() && emCooldown()) {
+                            } @else if (capturaAutomaticaAtiva() && emCooldown()) {
                               Pronto para o próximo participante em instantes...
-                            } @else if (ehAutoatendimento() && dicaQualidadeCamera()) {
+                            } @else if (capturaAutomaticaAtiva() && dicaQualidadeCamera()) {
                               {{ dicaQualidadeCamera() }}
-                            } @else if (ehAutoatendimento() && aproximacaoDetectada()) {
+                            } @else if (capturaAutomaticaAtiva() && aproximacaoDetectada()) {
                               Mantenha o rosto parado por um instante...
-                            } @else if (ehAutoatendimento()) {
+                            } @else if (capturaAutomaticaAtiva()) {
                               Aproxime o rosto na moldura para validação automática
                             } @else {
-                              Posicione o rosto na moldura em local iluminado
+                              Posicione o rosto na moldura em local iluminado (Espaço para capturar)
                             }
                           </div>
                         }
@@ -447,23 +481,46 @@ interface CameraDispositivo {
                       <div class="fallback-form">
                         <div class="fallback-topo">
                           <h4>Check-in Manual (Fallback)</h4>
+                          <span class="atalhos-atendente">Espaço: capturar • F2: buscar • Esc: limpar</span>
                         </div>
-                        <p class="meta-card">Use caso a câmera falhe ou o participante não possua biometria cadastrada.</p>
+                        <p class="meta-card">Digite o nome, CPF ou matrícula do participante pendente para confirmar.</p>
                         <div class="linha-fallback">
                           <input
+                            #inputFallbackManual
                             type="text"
-                            [(ngModel)]="documentoFallback"
+                            [ngModel]="textoFallback()"
+                            (ngModelChange)="textoFallback.set($event)"
                             (keyup.enter)="executarFallbackManual()"
-                            aria-label="CPF ou Matrícula do participante"
-                            placeholder="CPF ou Matrícula" />
+                            aria-label="Nome, CPF ou Matrícula do participante"
+                            placeholder="Nome, CPF ou Matrícula" />
                           <button
                             type="button"
                             class="btn-secundario btn-touch-md"
-                            [disabled]="!documentoFallback.trim() || processandoManual()"
+                            [disabled]="!textoFallback().trim() || processandoManual() || redeOffline()"
                             (click)="executarFallbackManual()">
                             {{ processandoManual() ? 'Validando...' : 'Confirmar' }}
                           </button>
                         </div>
+
+                        @if (sugestoesFallback().length > 0) {
+                          <ul class="lista-sugestoes-fallback" role="listbox" aria-label="Participantes pendentes encontrados">
+                            @for (sug of sugestoesFallback(); track sug.inscricaoId) {
+                              <li>
+                                <button
+                                  type="button"
+                                  class="btn-sugestao"
+                                  [disabled]="processandoManual() || redeOffline()"
+                                  (click)="confirmarSugestaoFallback(sug)">
+                                  <span class="sugestao-info">
+                                    <strong>{{ sug.nomeCompleto }}</strong>
+                                    <span class="sugestao-doc">{{ mascararDocumento(sug.documento) }}</span>
+                                  </span>
+                                  <span class="sugestao-acao">✓ Confirmar</span>
+                                </button>
+                              </li>
+                            }
+                          </ul>
+                        }
                       </div>
                     }
                   </div>
@@ -494,46 +551,14 @@ interface CameraDispositivo {
                 }
               </section>
             } @else {
-              <!-- MODO ATENDENTE: LISTA COMPLETA DE INSCRITOS E PRESENTES (SEM DOCUMENTO) -->
-              <section class="totem-card">
-                <div class="topo-lista">
-                  <h3>Lista de Presença ({{ totalPresentes() }} / {{ inscritos().length }} presentes)</h3>
-                  <button type="button" class="btn-link-totem" (click)="carregarPresencas(ev.id)">
-                    Recarregar
-                  </button>
-                </div>
-
-                @if (inscritos().length === 0) {
-                  <p class="vazio">Nenhum participante inscrito neste evento ainda.</p>
-                } @else {
-                  <div class="tabela-wrapper">
-                    <table class="tabela-presenca tabela-totem">
-                      <thead>
-                        <tr>
-                          <th>Participante</th>
-                          <th>Status</th>
-                          <th>Método</th>
-                          <th>Horário</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (item of inscritos(); track item.inscricaoId) {
-                          <tr [class.linha-presente]="item.presente">
-                            <td><strong>{{ item.nomeCompleto }}</strong></td>
-                            <td>
-                              <span [class]="item.presente ? 'tag-presente' : 'tag-ausente'">
-                                {{ item.presente ? 'Presente' : 'Aguardando' }}
-                              </span>
-                            </td>
-                            <td>{{ item.metodoCheckIn ?? '-' }}</td>
-                            <td>{{ item.dataHoraCheckIn ? (item.dataHoraCheckIn | date: 'HH:mm:ss') : '-' }}</td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  </div>
-                }
-              </section>
+              <!-- MODO ATENDENTE: LISTA COMPLETA COM KPIS, BUSCA, FILTROS E VALIDAÇÃO EM 1 CLIQUE -->
+              <app-totem-lista-atendente
+                [inscritos]="inscritos()"
+                [podeValidar]="ev.status === EnumStatusEvento.EmAndamento && !aguardandoAbertura() && !prazoExpirado() && !redeOffline()"
+                [validandoDocumento]="validandoDocumentoLista()"
+                [usuarioRecemConfirmadoId]="usuarioRecemConfirmadoId()"
+                (recarregar)="carregarPresencas(ev.id)"
+                (validarManual)="validarNaListaAtendente($event)" />
             }
           </main>
         </div>
@@ -543,11 +568,18 @@ interface CameraDispositivo {
         </div>
       }
       </div>
+
+      @if (mostrarModalQr() && evento(); as evQr) {
+        <app-modal-qr-evento
+          [evento]="evQr"
+          (fechar)="mostrarModalQr.set(false)" />
+      }
     </div>
   `,
   styles: [`
     .totem-pagina { max-width: 1600px; min-height: 100vh; margin: 0 auto; padding: 1.5rem; color: var(--totem-texto); }
     .layout-totem { display: grid; grid-template-columns: minmax(320px, 460px) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+    .layout-totem.sem-banner { grid-template-columns: 1fr; }
     @media (max-width: 1024px) { .layout-totem { grid-template-columns: 1fr; } }
     .coluna-imagem { position: sticky; top: 1.5rem; }
     .card-imagem {
@@ -585,6 +617,7 @@ interface CameraDispositivo {
     .indicadores-topo { display: flex; flex-direction: column; align-items: flex-end; gap: 0.45rem; }
     .acoes-indicadores { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
     .btn-tela-cheia { background: var(--totem-pill-bg); color: var(--totem-titulo); border: 1px solid var(--totem-pill-borda); padding: 0.3rem 0.7rem; border-radius: var(--raio-pill); font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+    .btn-tela-cheia.ativo { background: var(--cor-primaria); border-color: var(--cor-primaria); color: #ffffff; }
     .signalr-status { background: var(--totem-pill-bg); border: 1px solid var(--totem-pill-borda); color: var(--totem-offline-texto); padding: 0.3rem 0.75rem; border-radius: var(--raio-pill); font-size: 0.8rem; font-weight: 600; }
     .signalr-status.online { color: var(--totem-online-texto); }
     .badge-tempo { background: var(--totem-pill-bg); color: var(--totem-tempo-texto); border: 1px solid var(--totem-pill-borda); padding: 0.35rem 0.75rem; border-radius: var(--raio-sm); font-size: 0.84rem; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -647,12 +680,16 @@ interface CameraDispositivo {
     .meta-card { margin: 0.3rem 0 0; font-size: 0.88rem; color: var(--totem-texto-suave); }
     .linha-fallback { display: flex; gap: 0.6rem; margin-top: 0.75rem; flex-wrap: wrap; }
     .linha-fallback input { flex: 1; min-width: 180px; min-height: 52px; padding: 0.7rem 0.85rem; border: 1px solid var(--totem-input-borda); border-radius: var(--raio-md); font-size: 1rem; background: var(--totem-input-bg); color: var(--totem-texto); }
+    .atalhos-atendente { font-size: 0.72rem; font-weight: 600; color: var(--totem-texto-suave); }
+    .lista-sugestoes-fallback { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+    .btn-sugestao { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; padding: 0.5rem 0.75rem; border: 1px solid var(--totem-card-borda); border-radius: var(--raio-sm); background: var(--totem-card-bg); color: var(--totem-texto); cursor: pointer; text-align: left; }
+    .btn-sugestao:hover:not(:disabled) { border-color: var(--cor-primaria); background: var(--totem-pill-bg); }
+    .sugestao-info { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+    .sugestao-info strong { font-size: 0.88rem; color: var(--totem-titulo); }
+    .sugestao-doc { font-size: 0.75rem; font-family: var(--fonte-mono); color: var(--totem-texto-suave); }
+    .sugestao-acao { font-size: 0.78rem; font-weight: 700; color: #34d399; white-space: nowrap; }
     .topo-lista { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; }
     .topo-lista h3 { margin: 0; font-size: 1.12rem; color: var(--totem-titulo); }
-    .btn-link-totem { background: none; border: none; color: var(--totem-link); font-weight: 700; cursor: pointer; padding: 0.35rem 0.55rem; border-radius: var(--raio-sm); }
-    .tabela-totem th { color: var(--totem-texto-suave); border-bottom-color: var(--totem-borda-tabela); }
-    .tabela-totem td { color: var(--totem-texto); border-bottom-color: var(--totem-borda-tabela); }
-    .tabela-totem tr.linha-presente { background: var(--totem-linha-presente); }
     .vazio { color: var(--totem-texto-suave); margin: 0.5rem 0 0; }
   `]
 })
@@ -665,6 +702,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
 
   private readonly videoRef = viewChild<ElementRef<HTMLVideoElement>>('videoTotem');
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvasTotem');
+  private readonly inputFallbackRef = viewChild<ElementRef<HTMLInputElement>>('inputFallbackManual');
   private mediaStream: MediaStream | null = null;
   private timerVerificacao: ReturnType<typeof setInterval> | null = null;
   private timerDeteccaoAuto: ReturnType<typeof setInterval> | null = null;
@@ -673,6 +711,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   private timerPressaoOperador: ReturnType<typeof setTimeout> | null = null;
   private timerFecharOperador: ReturnType<typeof setTimeout> | null = null;
   private timerReconexaoCamera: ReturnType<typeof setTimeout> | null = null;
+  private timerDestaquePresenca: ReturnType<typeof setTimeout> | null = null;
   private tentativasReconexaoCamera = 0;
   private wakeLockSentinel: ScreenWakeLockSentinel | null = null;
   private readonly feedbackSonoro = new FeedbackSonoroTotem();
@@ -713,6 +752,12 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   readonly emTelaCheia = signal(false);
   readonly somAtivo = signal(true);
   readonly painelOperadorAberto = signal(false);
+  readonly bannerOcultoAtendente = signal(false);
+  readonly autoCapturaAtendente = signal(false);
+  readonly mostrarModalQr = signal(false);
+  readonly textoFallback = signal('');
+  readonly validandoDocumentoLista = signal<string | null>(null);
+  readonly usuarioRecemConfirmadoId = signal<string | null>(null);
   readonly redeOffline = signal(typeof navigator !== 'undefined' ? navigator.onLine === false : false);
   readonly camerasDisponiveis = signal<CameraDispositivo[]>([]);
   readonly cameraSelecionadaId = signal<string>('');
@@ -720,6 +765,21 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
 
   readonly ehFundoEscuro = computed(() => this.calcularLuminanciaHex(this.corFundoTotem()) < 0.38);
   readonly ehAutoatendimento = computed(() => this.modoOperacao() === 'autoatendimento');
+  readonly capturaAutomaticaAtiva = computed(() => this.ehAutoatendimento() || this.autoCapturaAtendente());
+  readonly sugestoesFallback = computed(() => {
+    if (this.ehAutoatendimento()) return [];
+    const termo = this.textoFallback().trim().toLowerCase();
+    if (termo.length < 2) return [];
+
+    return this.inscritos()
+      .filter((i) => !i.presente)
+      .filter(
+        (i) =>
+          i.nomeCompleto.toLowerCase().includes(termo) ||
+          i.documento.toLowerCase().includes(termo)
+      )
+      .slice(0, 5);
+  });
   readonly estadoMoldura = computed<'livre' | 'detectando' | 'sucesso' | 'aviso' | 'erro'>(() => {
     const res = this.ultimoResultadoCheckIn();
     if (res) return res.jaEstavaRegistrado ? 'aviso' : 'sucesso';
@@ -746,7 +806,12 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
       .slice(0, 10)
   );
 
-  documentoFallback = '';
+  get documentoFallback(): string {
+    return this.textoFallback();
+  }
+  set documentoFallback(valor: string) {
+    this.textoFallback.set(valor);
+  }
 
   private readonly aoMudarTelaCheia = () => {
     this.emTelaCheia.set(!!document.fullscreenElement);
@@ -779,6 +844,35 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
       } else {
         this.abrirPainelOperador();
       }
+      return;
+    }
+
+    if (this.ehAutoatendimento() || this.mostrarModalQr()) return;
+
+    const alvo = event.target as HTMLElement | null;
+    const emCampoTexto =
+      alvo?.tagName === 'INPUT' ||
+      alvo?.tagName === 'TEXTAREA' ||
+      alvo?.tagName === 'SELECT' ||
+      alvo?.isContentEditable;
+
+    if (event.key === 'Escape') {
+      if (this.ultimoResultadoCheckIn() || this.mensagemErro() || this.emCooldown()) {
+        event.preventDefault();
+        this.limparFeedback();
+      }
+      return;
+    }
+
+    if (event.key === 'F2' || (event.key === '/' && !emCampoTexto)) {
+      event.preventDefault();
+      this.inputFallbackRef()?.nativeElement.focus();
+      return;
+    }
+
+    if (event.code === 'Space' && !emCampoTexto && this.cameraTotemAtiva() && !this.aguardandoAbertura() && !this.prazoExpirado()) {
+      event.preventDefault();
+      this.capturarEValidarRosto();
     }
   }
 
@@ -793,7 +887,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     } else if (ev.key === this.chaveModoStorage(this.eventoIdAtual)) {
       const novoModo = ev.newValue === 'autoatendimento' ? 'autoatendimento' : 'atendente';
       this.modoOperacao.set(novoModo);
-      if (novoModo === 'autoatendimento' && this.cameraTotemAtiva()) {
+      if (this.capturaAutomaticaAtiva() && this.cameraTotemAtiva()) {
         this.iniciarDeteccaoAutomatica();
       } else {
         this.pararDeteccaoAutomatica();
@@ -808,6 +902,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
       const notificacao = this.signalRService.ultimoCheckInRecebido();
       const atual = this.evento();
       if (notificacao && atual && notificacao.eventoAulaId === atual.id) {
+        this.marcarUsuarioRecemConfirmado(notificacao.usuarioId);
         this.carregarPresencas(atual.id);
       }
     });
@@ -877,6 +972,10 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     this.cancelarPressaoOperador();
     this.fecharPainelOperador();
     this.cancelarReconexaoCamera();
+    if (this.timerDestaquePresenca !== null) {
+      clearTimeout(this.timerDestaquePresenca);
+      this.timerDestaquePresenca = null;
+    }
     this.pararMonitoramentoPrazo();
     this.cancelarTimersFeedback();
     this.desligarCameraTotem();
@@ -954,7 +1053,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
         this.cameraTotemAtiva.set(true);
         this.observarQuedaCamera(this.mediaStream);
         void this.atualizarListaCameras();
-        if (this.ehAutoatendimento()) {
+        if (this.capturaAutomaticaAtiva()) {
           this.iniciarDeteccaoAutomatica();
         }
       }
@@ -1016,6 +1115,31 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     if (proximo) {
       this.feedbackSonoro.tocarSucesso();
     }
+  }
+
+  alternarBannerAtendente(): void {
+    const proximo = !this.bannerOcultoAtendente();
+    this.bannerOcultoAtendente.set(proximo);
+    localStorage.setItem('olhar_presente_totem_ocultar_banner', proximo ? '1' : '0');
+  }
+
+  alternarAutoCapturaAtendente(): void {
+    const proximo = !this.autoCapturaAtendente();
+    this.autoCapturaAtendente.set(proximo);
+    if (proximo && this.cameraTotemAtiva()) {
+      this.iniciarDeteccaoAutomatica();
+    } else if (!this.ehAutoatendimento()) {
+      this.pararDeteccaoAutomatica();
+    }
+  }
+
+  mascararDocumento(documento: string): string {
+    const digitos = documento.replace(/\D/g, '');
+    if (digitos.length === 11) {
+      return `***.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-**`;
+    }
+    if (documento.length <= 4) return '****';
+    return `${'*'.repeat(Math.max(2, documento.length - 4))}${documento.slice(-4)}`;
   }
 
   iniciarPressaoOperador(): void {
@@ -1084,6 +1208,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
           next: (res) => {
             this.validandoRosto.set(false);
             this.ultimoResultadoCheckIn.set(res);
+            this.marcarUsuarioRecemConfirmado(res.usuarioId);
             this.reproduzirSomResultado(res.jaEstavaRegistrado ? 'aviso' : 'sucesso');
             this.carregarPresencas(ev.id);
             this.agendarCooldownERearme();
@@ -1104,31 +1229,69 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
 
   executarFallbackManual(): void {
     const ev = this.evento();
-    if (!ev || !this.documentoFallback.trim() || this.processandoManual()) return;
+    const entrada = this.textoFallback().trim();
+    if (!ev || !entrada || this.processandoManual()) return;
 
+    const sugestoes = this.sugestoesFallback();
+    const documentoParaEnvio =
+      sugestoes.length === 1 && !sugestoes[0].documento.toLowerCase().includes(entrada.toLowerCase())
+        ? sugestoes[0].documento
+        : entrada;
+
+    this.enviarCheckInManual(ev.id, documentoParaEnvio);
+  }
+
+  confirmarSugestaoFallback(item: InscritoPresencaDto): void {
+    const ev = this.evento();
+    if (!ev || item.presente || this.processandoManual()) return;
+    this.enviarCheckInManual(ev.id, item.documento);
+  }
+
+  validarNaListaAtendente(item: InscritoPresencaDto): void {
+    const ev = this.evento();
+    if (!ev || item.presente || this.processandoManual() || this.validandoDocumentoLista()) return;
+    this.validandoDocumentoLista.set(item.documento);
+    this.enviarCheckInManual(ev.id, item.documento, true);
+  }
+
+  private enviarCheckInManual(eventoId: string, documento: string, viaLista = false): void {
     this.cancelarTimersFeedback();
     this.processandoManual.set(true);
     this.mensagemErro.set(null);
 
     this.checkInService
-      .checkInManual(ev.id, { documentoParticipante: this.documentoFallback.trim() })
+      .checkInManual(eventoId, { documentoParticipante: documento })
       .subscribe({
         next: (res) => {
           this.processandoManual.set(false);
+          if (viaLista) this.validandoDocumentoLista.set(null);
           this.ultimoResultadoCheckIn.set(res);
+          this.marcarUsuarioRecemConfirmado(res.usuarioId);
           this.reproduzirSomResultado(res.jaEstavaRegistrado ? 'aviso' : 'sucesso');
-          this.documentoFallback = '';
-          this.carregarPresencas(ev.id);
+          this.textoFallback.set('');
+          this.carregarPresencas(eventoId);
           this.agendarCooldownERearme();
         },
         error: (err) => {
           this.processandoManual.set(false);
+          if (viaLista) this.validandoDocumentoLista.set(null);
           this.ultimoResultadoCheckIn.set(null);
           this.reproduzirSomResultado('erro');
           this.mensagemErro.set(this.traduzirErroCheckIn(err, 'Falha no check-in manual.'));
           this.agendarCooldownERearme();
         }
       });
+  }
+
+  private marcarUsuarioRecemConfirmado(usuarioId: string): void {
+    this.usuarioRecemConfirmadoId.set(usuarioId);
+    if (this.timerDestaquePresenca !== null) {
+      clearTimeout(this.timerDestaquePresenca);
+    }
+    this.timerDestaquePresenca = setTimeout(() => {
+      this.usuarioRecemConfirmadoId.set(null);
+      this.timerDestaquePresenca = null;
+    }, 10_000);
   }
 
   limparFeedback(): void {
@@ -1213,7 +1376,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
   async executarCicloDeteccaoAutomatica(): Promise<void> {
     if (
       this.analisandoFrame ||
-      !this.ehAutoatendimento() ||
+      !this.capturaAutomaticaAtiva() ||
       !this.cameraTotemAtiva() ||
       this.redeOffline() ||
       this.validandoRosto() ||
@@ -1514,6 +1677,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     this.modoOperacao.set(modoSalvo === 'autoatendimento' ? 'autoatendimento' : 'atendente');
     const somSalvo = localStorage.getItem('olhar_presente_totem_som');
     this.somAtivo.set(somSalvo !== '0');
+    this.bannerOcultoAtendente.set(localStorage.getItem('olhar_presente_totem_ocultar_banner') === '1');
     this.cameraSelecionadaId.set(localStorage.getItem('olhar_presente_totem_camera_id') ?? '');
   }
 
