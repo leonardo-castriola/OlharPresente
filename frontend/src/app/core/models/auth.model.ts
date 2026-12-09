@@ -10,6 +10,10 @@ export interface RegistrarUsuarioRequest {
   senha: string;
 }
 
+export interface RegistrarAdministradorRequest extends RegistrarUsuarioRequest {
+  codigoAutorizacao: string;
+}
+
 export interface LoginRequest {
   email: string;
   senha: string;
