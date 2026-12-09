@@ -71,6 +71,7 @@ public sealed class OlharPresenteWebAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Cors:OrigensPermitidasCsv", "http://localhost:4200");
         builder.UseSetting("Database:AplicarMigrationsNoStartup", "true");
         builder.UseSetting("DemoSeed:Habilitado", "false");
+        builder.UseSetting("CadastroAdministrador:CodigoAutorizacao", "CODIGO-ADMIN-TESTE-IT");
         builder.UseSetting("RateLimiting:BiometriaUpload:PermitLimit", "100");
         builder.UseSetting("RateLimiting:CheckInFacial:PermitLimit", "200");
 
