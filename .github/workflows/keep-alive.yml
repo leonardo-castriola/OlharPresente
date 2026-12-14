@@ -1,0 +1,30 @@
+name: Keep-Alive Motor de IA e API
+
+on:
+  schedule:
+    # Executa a cada 12 horas para evitar hibernação do Hugging Face Spaces (48h)
+    - cron: '0 */12 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping-servicos:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Vision Service (Hugging Face Spaces)
+        if: ${{ secrets.VISION_HEALTH_URL != '' }}
+        run: |
+          echo "Verificando saúde do vision-service..."
+          curl --fail --silent --show-error --max-time 60 "${{ secrets.VISION_HEALTH_URL }}"
+          echo ""
+
+      - name: Ping API (.NET / MonsterASP.NET)
+        if: ${{ secrets.API_HEALTH_URL != '' }}
+        run: |
+          echo "Verificando saúde da API..."
+          curl --fail --silent --show-error --max-time 30 "${{ secrets.API_HEALTH_URL }}"
+          echo ""
+
+      - name: Aviso quando secrets não configurados
+        if: ${{ secrets.VISION_HEALTH_URL == '' && secrets.API_HEALTH_URL == '' }}
+        run: |
+          echo "Configure VISION_HEALTH_URL e/ou API_HEALTH_URL em Settings -> Secrets and variables -> Actions."
