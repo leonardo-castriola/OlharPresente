@@ -18,7 +18,9 @@ RUN python -c "from insightface.app import FaceAnalysis; app = FaceAnalysis(name
 COPY ./app ./app
 
 ENV PORT=8000 \
-    OMP_NUM_THREADS=1
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MALLOC_ARENA_MAX=2
 EXPOSE 8000 7860
 
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

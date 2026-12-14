@@ -1,6 +1,8 @@
+import gc
 import os
 import cv2
 import numpy as np
+import onnxruntime as ort
 from insightface.app import FaceAnalysis
 from app.schemas import ExtracaoVetorResponse
 from app.validacao_imagem import (
@@ -27,15 +29,24 @@ def redimensionar_se_necessario(imagem: np.ndarray, max_lado: int) -> np.ndarray
 class MotorFacial:
     def __init__(self, limites: LimitesImagem | None = None) -> None:
         self._limites = limites or LimitesImagem.carregar_do_ambiente()
-        # Carrega apenas detecção + reconhecimento (512D), reduzindo ~50% da RAM (ideal para 512 MB no Render Free)
+        # Desativa arena allocator do ONNX Runtime para caber com folga em containers de 512 MB RAM (Render Free)
+        sess_options = ort.SessionOptions()
+        sess_options.enable_cpu_mem_arena = False
+        sess_options.enable_mem_pattern = False
+        sess_options.intra_op_num_threads = 1
+        sess_options.inter_op_num_threads = 1
+
+        # Carrega apenas detecção + reconhecimento (512D), reduzindo ~50% da RAM
         self._app = FaceAnalysis(
             name="buffalo_s",
             allowed_modules=["detection", "recognition"],
             providers=["CPUExecutionProvider"],
+            sess_options=sess_options,
         )
         # VISION_DET_SIZE permite usar 320 em ambientes com 512 MB RAM e 640 localmente
-        det_size = max(160, min(640, int(os.getenv("VISION_DET_SIZE", "640"))))
+        det_size = max(160, min(640, int(os.getenv("VISION_DET_SIZE", "320"))))
         self._app.prepare(ctx_id=0, det_size=(det_size, det_size))
+        gc.collect()
 
     def processar_imagem(self, bytes_imagem: bytes) -> ExtracaoVetorResponse:
         formato = detectar_formato_por_assinatura(bytes_imagem)
