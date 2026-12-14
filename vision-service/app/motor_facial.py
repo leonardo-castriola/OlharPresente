@@ -1,3 +1,4 @@
+import os
 import cv2
 import numpy as np
 from insightface.app import FaceAnalysis
@@ -26,13 +27,15 @@ def redimensionar_se_necessario(imagem: np.ndarray, max_lado: int) -> np.ndarray
 class MotorFacial:
     def __init__(self, limites: LimitesImagem | None = None) -> None:
         self._limites = limites or LimitesImagem.carregar_do_ambiente()
-        # buffalo_s utiliza vetores de 512 dimensões com baixo consumo de memória
+        # Carrega apenas detecção + reconhecimento (512D), reduzindo ~50% da RAM (ideal para 512 MB no Render Free)
         self._app = FaceAnalysis(
             name="buffalo_s",
-            providers=["CPUExecutionProvider"]
+            allowed_modules=["detection", "recognition"],
+            providers=["CPUExecutionProvider"],
         )
-        # det_size=(640, 640) equilibra velocidade e precisão na detecção
-        self._app.prepare(ctx_id=0, det_size=(640, 640))
+        # VISION_DET_SIZE permite usar 320 em ambientes com 512 MB RAM e 640 localmente
+        det_size = max(160, min(640, int(os.getenv("VISION_DET_SIZE", "640"))))
+        self._app.prepare(ctx_id=0, det_size=(det_size, det_size))
 
     def processar_imagem(self, bytes_imagem: bytes) -> ExtracaoVetorResponse:
         formato = detectar_formato_por_assinatura(bytes_imagem)
