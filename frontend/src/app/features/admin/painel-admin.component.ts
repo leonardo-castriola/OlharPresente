@@ -22,6 +22,7 @@ import {
 } from '../../core/models/evento.model';
 import { CheckInResponse } from '../../core/models/biometria-checkin.model';
 import { BotaoTemaComponent } from '../../shared/botao-tema.component';
+import { StatusMotorIaComponent } from '../../shared/status-motor-ia.component';
 import { ListaPresencaComponent } from './lista-presenca.component';
 import { PersonalizarTotemComponent } from './personalizar-totem.component';
 import { ModalQrEventoComponent } from './modal-qr-evento.component';
@@ -35,6 +36,7 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
     FormsModule,
     DatePipe,
     BotaoTemaComponent,
+    StatusMotorIaComponent,
     ListaPresencaComponent,
     PersonalizarTotemComponent,
     ModalQrEventoComponent
@@ -47,6 +49,7 @@ import { ModalQrEventoComponent } from './modal-qr-evento.component';
           <span>Organizador: <strong>{{ authService.usuarioAtual()?.nomeCompleto }}</strong></span>
         </div>
         <div class="acoes-topo">
+          <app-status-motor-ia />
           <app-botao-tema />
           <button type="button" class="btn-sair" (click)="authService.logout()">Sair</button>
         </div>
