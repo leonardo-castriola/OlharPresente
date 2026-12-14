@@ -23,33 +23,21 @@ Host=ep-xxxx.us-east-2.aws.neon.tech;Port=5432;Database=neondb;Username=neondb_o
 
 ---
 
-## 2. Motor de Visão Computacional — Hugging Face Spaces (Docker Free)
+## 2. Motor de Visão Computacional — Render.com (Docker Free — sem cartão)
 
-1. Acesse [huggingface.co/spaces](https://huggingface.co/spaces) e clique em **Create new Space**.
-2. Preencha:
-   - **Space name**: `olhar-presente-vision`
-   - **SDK**: `Docker` → **Blank**
-   - **Hardware**: `CPU basic · 2 vCPU · 16 GB RAM · Free`
-   - **Visibility**: `Public` (ou `Private`, lembrando que `Public` facilita o `GET /health` sem token).
-3. No `README.md` do Space, garanta que o cabeçalho YAML tenha `app_port: 7860`:
-
-```yaml
----
-title: OlharPresente Vision Service
-emoji: 👁️
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 7860
----
-```
-
-4. Envie os arquivos da pasta `vision-service/` (`Dockerfile`, `requirements.txt` e a pasta `app/`) para o repositório do Space.
-   - O [`vision-service/Dockerfile`](../vision-service/Dockerfile) já aceita `PORT` dinâmico (`${PORT:-8000}`); nas variáveis do Space (**Settings → Variables**), adicione:
-     - `PORT=7860`
-     - `APP_ENV=production`
-5. Aguarde o build finalizar e teste no navegador:
-   - `https://<seu-usuario>-olhar-presente-vision.hf.space/health` → deve retornar `{"status":"ok", ...}`.
+1. Acesse [render.com](https://render.com) → **New +** → **Web Service** → conecte o repositório `OlharPresente`.
+2. Configure:
+   - **Name**: `olhar-presente-vision`
+   - **Root Directory**: `vision-service`
+   - **Language / Runtime**: `Docker`
+   - **Instance Type**: `Free` (512 MB RAM)
+3. Em **Environment Variables**, adicione:
+   - `APP_ENV` = `production`
+   - `VISION_DET_SIZE` = `320` *(otimizado para caber com folga nos 512 MB RAM junto com `allowed_modules=['detection', 'recognition']`)*
+   - *(O Render injeta `PORT` automaticamente e o `Dockerfile` já lê `${PORT:-8000}`.)*
+4. Clique em **Create Web Service** e aguarde o build.
+5. Teste no navegador:
+   - `https://olhar-presente-vision.onrender.com/health` → deve retornar `{"status":"ok", ...}`.
 
 ---
 
