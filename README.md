@@ -258,6 +258,28 @@ flowchart TD
     Tests --> Domain
 ```
 
+### Arquitetura em Nuvem (Deploy Gratuito — FinOps & System Design)
+
+Para publicação de portfólio com **custo zero**, a arquitetura desacopla cada camada no provedor gratuito mais adequado ao seu perfil de carga:
+
+```mermaid
+flowchart LR
+    User["Navegador / Tablet (Webcam + Pré-checagem Client-Side)"] -->|"HTTPS (SPA)"| Vercel["Vercel (Free)\nAngular 22 + vercel.json"]
+    Vercel -->|"REST + JWT / SignalR (WSS)"| Monster["MonsterASP.NET (Free)\nOlharPresente.Api (.NET 11)"]
+    Monster -->|"Npgsql SSL + HNSW"| Neon["Neon.tech (Free)\nPostgreSQL + pgvector"]
+    Monster -->|"HTTP /api/v1/vetores/extrair"| HF["Hugging Face Spaces (Free)\nDocker 16 GB RAM • InsightFace buffalo_s"]
+    GHA["GitHub Actions (Cron 12h)"] -. "GET /health (Keep-Alive)" .-> HF
+    GHA -. "GET /health/live" .-> Monster
+```
+
+**Decisões arquiteturais (FinOps & Resiliência):**
+- **Vercel (Frontend Angular 22)**: entrega HTTPS obrigatório para `getUserMedia` (webcam), CDN global e fallback SPA em [`frontend/vercel.json`](frontend/vercel.json).
+- **MonsterASP.NET (Backend .NET 11 + SignalR)**: hospeda a API REST e WebSockets do SignalR gratuitamente; como o plano free oferece apenas SQL Server, o banco vetorial foi desacoplado.
+- **Neon.tech (`PostgreSQL + pgvector`)**: escolhido pelo suporte nativo à extensão `pgvector` (índice HNSW de 512 dimensões) e cold-start rápido (~1s), sem pausa de 7 dias.
+- **Hugging Face Spaces (Docker Free — 16 GB RAM)**: o microserviço Python (`InsightFace` + `ONNX Runtime` + `OpenCV`) foi isolado em container dedicado por exigir memória incompatível com funções serverless; a porta é parametrizada via `${PORT:-8000}` para rodar tanto local (`8000`) quanto no Spaces (`7860`).
+- **Keep-Alive + Experiência de Warm-up**: o workflow [`.github/workflows/keep-alive.yml`](.github/workflows/keep-alive.yml) executa `GET /health` a cada 12h para evitar hibernação (48h) e o componente `StatusMotorIaComponent` consulta `GET /api/saude/ia` exibindo em tempo real `Acordando motor de IA...` → `Sistema Pronto`.
+- **Pré-processamento no cliente**: o Totem filtra aproximação, estabilidade, iluminação e nitidez no navegador (`detector-aproximacao.ts` + `FaceDetector` nativo) antes de enviar frames à API, reduzindo consumo de CPU no free tier.
+
 ---
 
 ## Modelo de Domínio
