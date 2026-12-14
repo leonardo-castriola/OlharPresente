@@ -15,11 +15,12 @@ import { EventosService } from '../../core/services/eventos.service';
 import { TermoConsentimentoBiometriaResponse } from '../../core/models/biometria-checkin.model';
 import { EventoAulaResponse } from '../../core/models/evento.model';
 import { BotaoTemaComponent } from '../../shared/botao-tema.component';
+import { StatusMotorIaComponent } from '../../shared/status-motor-ia.component';
 
 @Component({
   selector: 'app-portal-participante',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, BotaoTemaComponent],
+  imports: [CommonModule, FormsModule, DatePipe, BotaoTemaComponent, StatusMotorIaComponent],
   template: `
     <div class="pagina-container">
       <header class="topo">
@@ -28,6 +29,7 @@ import { BotaoTemaComponent } from '../../shared/botao-tema.component';
           <span>Olá, <strong>{{ authService.usuarioAtual()?.nomeCompleto }}</strong></span>
         </div>
         <div class="acoes-topo">
+          <app-status-motor-ia />
           <app-botao-tema />
           <button type="button" class="btn-sair" (click)="authService.logout()">Sair</button>
         </div>
