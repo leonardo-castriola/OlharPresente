@@ -27,6 +27,7 @@ OlharPresente/
 ├── .env.example                     # Modelo de variáveis de ambiente com placeholders seguros
 ├── .dockerignore
 ├── docs/
+│   ├── DEPLOY_GRATUITO_PORTFOLIO.md # Guia passo a passo gratuito (Vercel + MonsterASP.NET + Neon + Hugging Face)
 │   ├── GOVERNANCA_BIOMETRIA_LGPD.md # Documentação operacional de ciclo de vida, retenção e auditoria LGPD
 │   └── IMPLANTACAO_PRODUCAO.md      # Runbook de produção (TLS, migrations, limites, bootstrap e backups)
 ├── OlharPresente.Domain/            # Entidades, enums, interfaces, exceções e regras de negócio
@@ -279,6 +280,8 @@ flowchart LR
 - **Hugging Face Spaces (Docker Free — 16 GB RAM)**: o microserviço Python (`InsightFace` + `ONNX Runtime` + `OpenCV`) foi isolado em container dedicado por exigir memória incompatível com funções serverless; a porta é parametrizada via `${PORT:-8000}` para rodar tanto local (`8000`) quanto no Spaces (`7860`).
 - **Keep-Alive + Experiência de Warm-up**: o workflow [`.github/workflows/keep-alive.yml`](.github/workflows/keep-alive.yml) executa `GET /health` a cada 12h para evitar hibernação (48h) e o componente `StatusMotorIaComponent` consulta `GET /api/saude/ia` exibindo em tempo real `Acordando motor de IA...` → `Sistema Pronto`.
 - **Pré-processamento no cliente**: o Totem filtra aproximação, estabilidade, iluminação e nitidez no navegador (`detector-aproximacao.ts` + `FaceDetector` nativo) antes de enviar frames à API, reduzindo consumo de CPU no free tier.
+
+> Consulte o passo a passo completo em [`docs/DEPLOY_GRATUITO_PORTFOLIO.md`](docs/DEPLOY_GRATUITO_PORTFOLIO.md).
 
 ---
 
