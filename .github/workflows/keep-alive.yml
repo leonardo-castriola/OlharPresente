@@ -2,15 +2,15 @@ name: Keep-Alive Motor de IA e API
 
 on:
   schedule:
-    # Executa a cada 12 horas para evitar hibernação do Hugging Face Spaces (48h)
-    - cron: '0 */12 * * *'
+    # Executa a cada 14 minutos para evitar hibernação do Render.com Free (15 min de inatividade)
+    - cron: '*/14 * * * *'
   workflow_dispatch:
 
 jobs:
   ping-servicos:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Vision Service (Hugging Face Spaces)
+      - name: Ping Vision Service (Render.com)
         if: ${{ secrets.VISION_HEALTH_URL != '' }}
         run: |
           echo "Verificando saúde do vision-service..."

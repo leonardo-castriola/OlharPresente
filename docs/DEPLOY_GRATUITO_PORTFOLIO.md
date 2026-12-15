@@ -2,10 +2,10 @@
 
 Este guia descreve como publicar o **OlharPresente** gratuitamente combinando:
 - **Neon.tech** (`PostgreSQL + pgvector`)
-- **Hugging Face Spaces** (`vision-service` — Docker Free com 16 GB RAM)
+- **Render.com** (`vision-service` — Docker Free com 512 MB RAM, rodando modelos ONNX do `buffalo_s` diretamente)
 - **MonsterASP.NET** (`OlharPresente.Api` — .NET 11 + SignalR)
 - **Vercel** (`frontend/` — Angular 22 com HTTPS gratuito)
-- **GitHub Actions** (Keep-Alive automático a cada 12 horas)
+- **GitHub Actions** (Keep-Alive automático a cada 14 minutos)
 
 ---
 
@@ -33,11 +33,11 @@ Host=ep-xxxx.us-east-2.aws.neon.tech;Port=5432;Database=neondb;Username=neondb_o
    - **Instance Type**: `Free` (512 MB RAM)
 3. Em **Environment Variables**, adicione:
    - `APP_ENV` = `production`
-   - `VISION_DET_SIZE` = `320` *(otimizado para caber com folga nos 512 MB RAM junto com `allowed_modules=['detection', 'recognition']`)*
+   - `VISION_DET_SIZE` = `320` *(otimizado para caber com folga nos 512 MB RAM rodando os modelos ONNX `det_500m.onnx` e `w600k_mbf.onnx` diretamente, sem `insightface`)*
    - *(O Render injeta `PORT` automaticamente e o `Dockerfile` já lê `${PORT:-8000}`.)*
 4. Clique em **Create Web Service** e aguarde o build.
 5. Teste no navegador:
-   - `https://olhar-presente-vision.onrender.com/health` → deve retornar `{"status":"ok", ...}`.
+   - `https://olhar-presente-vision.onrender.com/health` → deve retornar `{"status":"saudavel","servico":"vision-service"}`.
 
 ---
 
@@ -61,8 +61,9 @@ dotnet publish OlharPresente.Api/OlharPresente.Api.csproj -c Release -r win-x64 
     <environmentVariable name="ASPNETCORE_ENVIRONMENT" value="Production" />
     <environmentVariable name="ConnectionStrings__DefaultConnection" value="Host=...;Database=neondb;Username=...;Password=...;SSL Mode=Require;Trust Server Certificate=true" />
     <environmentVariable name="Jwt__ChaveSecreta" value="GERE_UMA_CHAVE_ALEATORIA_COM_NO_MINIMO_32_CARACTERES" />
-    <environmentVariable name="Cors__OrigensPermitidas" value="https://SEU-PROJETO.vercel.app" />
-    <environmentVariable name="VisaoComputacional__UrlBase" value="https://SEU-USUARIO-olhar-presente-vision.hf.space" />
+    <environmentVariable name="Cors__OrigensPermitidasCsv" value="https://SEU-PROJETO.vercel.app" />
+    <environmentVariable name="ServicosExternos__VisionServiceUrl" value="https://olhar-presente-vision.onrender.com" />
+    <environmentVariable name="VisaoComputacional__UrlBase" value="https://olhar-presente-vision.onrender.com" />
     <environmentVariable name="Database__AplicarMigrationsNoStartup" value="true" />
     <environmentVariable name="AdminInicial__Email" value="admin@olharpresente.demo" />
     <environmentVariable name="AdminInicial__Senha" value="TroquePorUmaSenhaForte@2026" />
@@ -73,8 +74,8 @@ dotnet publish OlharPresente.Api/OlharPresente.Api.csproj -c Release -r win-x64 
 
 5. Envie o conteúdo de `publish-monster/` para a pasta `wwwroot` do MonsterASP.NET via **FTP** ou **WebDeploy**.
 6. Teste os endpoints públicos:
-   - `https://seu-site.runasp.net/health` (confirma conexão com o Neon)
-   - `https://seu-site.runasp.net/api/saude/ia` (confirma conexão com o Hugging Face Spaces)
+   - `https://seu-site.doasp.net/health` (confirma conexão com o Neon)
+   - `https://seu-site.doasp.net/api/saude/ia` (confirma conexão com o Render.com)
 
 > **Após a 1ª subida:** opcionalmente altere `Database__AplicarMigrationsNoStartup` para `false` no `web.config` para deixar o startup ainda mais rápido.
 
@@ -99,16 +100,16 @@ export const environment = {
    - **Node.js Version**: `22.x` *(Settings → General → Node.js Version)*
    - **Build Command** e **Output Directory**: já vêm pré-configurados em [`frontend/vercel.json`](../frontend/vercel.json).
 5. Clique em **Deploy**.
-6. Copie a URL gerada (ex.: `https://olhar-presente.vercel.app`) e confirme que ela está exatamente igual em `Cors__OrigensPermitidas` no MonsterASP.NET.
+6. Copie a URL gerada (ex.: `https://olhar-presente.vercel.app`) e confirme que ela está exatamente igual em `Cors__OrigensPermitidasCsv` no MonsterASP.NET.
 
 ---
 
 ## 5. Keep-Alive Automático — GitHub Actions (Grátis)
 
-O workflow [`.github/workflows/keep-alive.yml`](../.github/workflows/keep-alive.yml) já está pronto no repositório e roda automaticamente a cada **12 horas** para impedir a hibernação do Hugging Face Spaces (48h).
+O workflow [`.github/workflows/keep-alive.yml`](../.github/workflows/keep-alive.yml) já está pronto no repositório e roda automaticamente a cada **14 minutos** para impedir a hibernação do Render.com Free (15 minutos de inatividade).
 
 1. No GitHub, abra **Settings → Secrets and variables → Actions → New repository secret**.
 2. Cadastre:
-   - `VISION_HEALTH_URL`: `https://<seu-usuario>-olhar-presente-vision.hf.space/health`
-   - `API_HEALTH_URL`: `https://<seu-site>.runasp.net/health/live`
+   - `VISION_HEALTH_URL`: `https://olhar-presente-vision.onrender.com/health`
+   - `API_HEALTH_URL`: `https://<seu-site>.doasp.net/health/live`
 3. Na aba **Actions**, selecione **Keep-Alive Motor de IA e API** e clique em **Run workflow** para testar na hora.

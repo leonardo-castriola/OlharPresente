@@ -10,7 +10,7 @@
 ![Tests xUnit + Vitest + pytest](https://img.shields.io/badge/Tests-xUnit%20%2B%20Vitest%20%2B%20pytest-512BD4)
 [![License Proprietary (Portfolio)](https://img.shields.io/badge/License-Proprietary%20(Portfolio)-007EC6)](LICENSE)
 
-Sistema de controle de presença em eventos e aulas por meio de **reconhecimento facial** (com suporte a **fallback manual** e conformidade com consentimento **LGPD**), estruturado com backend em **.NET 11** (**DDD** + **Arquitetura em Camadas**), microserviço de visão computacional em **Python / FastAPI / InsightFace (`buffalo_s`)**, persistência vetorial em **PostgreSQL + `pgvector`** e frontend web em **Angular 22**.
+Sistema de controle de presença em eventos e aulas por meio de **reconhecimento facial** (com suporte a **fallback manual** e conformidade com consentimento **LGPD**), estruturado com backend em **.NET 11** (**DDD** + **Arquitetura em Camadas**), microserviço de visão computacional em **Python / FastAPI / ONNX Runtime (`buffalo_s`)**, persistência vetorial em **PostgreSQL + `pgvector`** e frontend web em **Angular 22**.
 
 ---
 
@@ -27,7 +27,7 @@ OlharPresente/
 ├── .env.example                     # Modelo de variáveis de ambiente com placeholders seguros
 ├── .dockerignore
 ├── docs/
-│   ├── DEPLOY_GRATUITO_PORTFOLIO.md # Guia passo a passo gratuito (Vercel + MonsterASP.NET + Neon + Hugging Face)
+│   ├── DEPLOY_GRATUITO_PORTFOLIO.md # Guia passo a passo gratuito (Vercel + MonsterASP.NET + Neon + Render)
 │   ├── GOVERNANCA_BIOMETRIA_LGPD.md # Documentação operacional de ciclo de vida, retenção e auditoria LGPD
 │   └── IMPLANTACAO_PRODUCAO.md      # Runbook de produção (TLS, migrations, limites, bootstrap e backups)
 ├── OlharPresente.Domain/            # Entidades, enums, interfaces, exceções e regras de negócio
@@ -140,6 +140,7 @@ OlharPresente/
 │   │   ├── BiometriaController.cs
 │   │   ├── CheckInController.cs
 │   │   ├── EventosController.cs
+│   │   ├── SaudeController.cs
 │   │   └── UsuariosController.cs
 │   ├── Extensions/
 │   │   ├── AdminBootstrapExtensions.cs
@@ -178,7 +179,7 @@ OlharPresente/
 │       ├── RegistrarAdministradorUseCaseTests.cs
 │       ├── RegistrarUsuarioUseCaseTests.cs
 │       └── RevogarBiometriaUseCaseTests.cs
-├── vision-service/                  # Microserviço Python de visão computacional (FastAPI + InsightFace)
+├── vision-service/                  # Microserviço Python de visão computacional (FastAPI + ONNX Runtime)
 │   ├── Dockerfile
 │   ├── pytest.ini
 │   ├── requirements.txt
@@ -268,8 +269,8 @@ flowchart LR
     User["Navegador / Tablet (Webcam + Pré-checagem Client-Side)"] -->|"HTTPS (SPA)"| Vercel["Vercel (Free)\nAngular 22 + vercel.json"]
     Vercel -->|"REST + JWT / SignalR (WSS)"| Monster["MonsterASP.NET (Free)\nOlharPresente.Api (.NET 11)"]
     Monster -->|"Npgsql SSL + HNSW"| Neon["Neon.tech (Free)\nPostgreSQL + pgvector"]
-    Monster -->|"HTTP /api/v1/vetores/extrair"| HF["Hugging Face Spaces (Free)\nDocker 16 GB RAM • InsightFace buffalo_s"]
-    GHA["GitHub Actions (Cron 12h)"] -. "GET /health (Keep-Alive)" .-> HF
+    Monster -->|"HTTP /api/v1/vetores/extrair"| Render["Render.com (Free)\nDocker 512 MB RAM • ONNX buffalo_s"]
+    GHA["GitHub Actions (Cron 14m)"] -. "GET /health (Keep-Alive)" .-> Render
     GHA -. "GET /health/live" .-> Monster
 ```
 
@@ -277,8 +278,8 @@ flowchart LR
 - **Vercel (Frontend Angular 22)**: entrega HTTPS obrigatório para `getUserMedia` (webcam), CDN global e fallback SPA em [`frontend/vercel.json`](frontend/vercel.json).
 - **MonsterASP.NET (Backend .NET 11 + SignalR)**: hospeda a API REST e WebSockets do SignalR gratuitamente; como o plano free oferece apenas SQL Server, o banco vetorial foi desacoplado.
 - **Neon.tech (`PostgreSQL + pgvector`)**: escolhido pelo suporte nativo à extensão `pgvector` (índice HNSW de 512 dimensões) e cold-start rápido (~1s), sem pausa de 7 dias.
-- **Hugging Face Spaces (Docker Free — 16 GB RAM)**: o microserviço Python (`InsightFace` + `ONNX Runtime` + `OpenCV`) foi isolado em container dedicado por exigir memória incompatível com funções serverless; a porta é parametrizada via `${PORT:-8000}` para rodar tanto local (`8000`) quanto no Spaces (`7860`).
-- **Keep-Alive + Experiência de Warm-up**: o workflow [`.github/workflows/keep-alive.yml`](.github/workflows/keep-alive.yml) executa `GET /health` a cada 12h para evitar hibernação (48h) e o componente `StatusMotorIaComponent` consulta `GET /api/saude/ia` exibindo em tempo real `Acordando motor de IA...` → `Sistema Pronto`.
+- **Render.com (Docker Free — 512 MB RAM)**: o microserviço Python foi otimizado para rodar os 2 modelos ONNX do `buffalo_s` (`det_500m.onnx` + `w600k_mbf.onnx`, ~16 MB) diretamente via **ONNX Runtime + OpenCV Headless** (sem a biblioteca `insightface`, com `VISION_DET_SIZE=320`, `enable_cpu_mem_arena=False` e `MALLOC_ARENA_MAX=2`), cabendo com folga nos 512 MiB gratuitos e lendo a porta dinâmica `${PORT:-8000}`.
+- **Keep-Alive + Experiência de Warm-up**: o workflow [`.github/workflows/keep-alive.yml`](.github/workflows/keep-alive.yml) executa `GET /health` a cada 14 minutos para evitar hibernação do Render Free (15 min) e o componente `StatusMotorIaComponent` consulta `GET /api/saude/ia` exibindo em tempo real `Acordando motor de IA...` → `Sistema Pronto`.
 - **Pré-processamento no cliente**: o Totem filtra aproximação, estabilidade, iluminação e nitidez no navegador (`detector-aproximacao.ts` + `FaceDetector` nativo) antes de enviar frames à API, reduzindo consumo de CPU no free tier.
 
 > Consulte o passo a passo completo em [`docs/DEPLOY_GRATUITO_PORTFOLIO.md`](docs/DEPLOY_GRATUITO_PORTFOLIO.md).
@@ -427,7 +428,7 @@ A camada `OlharPresente.Api` expõe os endpoints REST, autenticação JWT Bearer
 
 Serviço stateless em **Python 3.11 + FastAPI** responsável por detectar rostos e extrair embeddings faciais normalizados (L2) de **512 dimensões**, descartando a imagem original em memória.
 
-- **Motor Facial (`app/motor_facial.py`)**: utiliza **InsightFace** com o modelo `buffalo_s` (`CPUExecutionProvider`, `det_size=(640, 640)`) carregado uma única vez no `lifespan` do FastAPI e pré-baixado durante o `docker build`. Redimensiona imagens maiores que `1280 px` antes da inferência para estabilizar latência e RAM.
+- **Motor Facial (`app/motor_facial.py`)**: executa diretamente os modelos ONNX do pacote `buffalo_s` (`det_500m.onnx` para detecção SCRFD + `w600k_mbf.onnx` para reconhecimento ArcFace MobileFaceNet) via **ONNX Runtime** (`CPUExecutionProvider`, `enable_cpu_mem_arena=False`, `VISION_DET_SIZE=320` padrão), carregados uma única vez no `lifespan` do FastAPI e pré-baixados durante o `docker build`. Redimensiona imagens maiores que `1280 px` antes da inferência para estabilizar latência e manter o uso de RAM abaixo de 512 MiB.
 - **Proteção contra abuso de recursos (`app/validacao_imagem.py` e `app/main.py`)**:
   - Leitura incremental em chunks de 64 KB com corte imediato (`HTTP 413`) acima de `MAX_IMAGE_BYTES` (padrão `5 MB`).
   - Validação de MIME (`image/jpeg`, `image/png`, `image/webp`), assinatura binária (*magic bytes*) e leitura prévia das dimensões no cabeçalho (`160×160` até `4096×4096` / `16 MP`) **antes** do `cv2.imdecode`, bloqueando *decompression bombs*.
@@ -503,7 +504,7 @@ Os testes utilizam **xUnit**, **NSubstitute** e **Coverlet**, validando os princ
 - **Frontend**: **Angular 22** (`22.1.x`), **TypeScript** (`~6.0.2`), **RxJS** (`~7.8.0`), **`@microsoft/signalr`** (`11.0.0`), **SCSS** e **Vitest** (`4.0.8`)
 - **Persistência**: **PostgreSQL 17 + `pgvector`** (`pgvector/pgvector:pg17`), **Entity Framework Core 11**, **Npgsql** (`11.0.0`) e **Pgvector.EntityFrameworkCore** (`0.3.0`)
 - **Segurança**: **BCrypt.Net-Next** (`4.2.0`) e **System.IdentityModel.Tokens.Jwt** (`8.25.0`)
-- **Visão Computacional**: **Python 3.11**, **FastAPI**, **Uvicorn**, **InsightFace** (`0.7.3` / `buffalo_s`), **ONNX Runtime** (`1.20.1`) e **OpenCV Headless**
+- **Visão Computacional**: **Python 3.11**, **FastAPI**, **Uvicorn**, **ONNX Runtime** (`1.20.1` com modelos `buffalo_s`: `det_500m.onnx` + `w600k_mbf.onnx`), **NumPy** e **OpenCV Headless**
 - **Infraestrutura e Testes**: **Docker / Docker Compose**, **pgAdmin 4**, **xUnit** (`2.9.3`), **NSubstitute** (`6.2.0`) e **Coverlet** (`6.0.4`)
 
 ---
@@ -541,7 +542,7 @@ Serviços expostos por padrão:
 | --- | --- | --- |
 | **Frontend Web (Angular + Nginx)** | `http://localhost:4200` | SPA completa (`/login`, `/participante`, `/admin`, `/totem/:eventoId`) com fallback SPA no Nginx |
 | **API + Swagger UI** | `http://localhost:5295` | Redireciona `/` → `/swagger`; migrations aplicadas automaticamente no startup |
-| **Vision Service** | `http://localhost:8000` | Redireciona `/` → `/docs` (FastAPI + InsightFace `buffalo_s`; healthcheck em `/health`) |
+| **Vision Service** | `http://localhost:8000` | Redireciona `/` → `/docs` (FastAPI + ONNX Runtime `buffalo_s`; healthcheck em `/health`) |
 | **pgAdmin 4** | `http://localhost:5050` | Login padrão: `admin@olharpresente.com` / `admin` (host interno: `postgres`) |
 | **PostgreSQL + pgvector** | `localhost:5432` | Banco `olhar_presente_db` (protocolo PostgreSQL, sem interface HTTP) |
 
@@ -605,7 +606,7 @@ Em ambiente `Development` (`appsettings.Development.json` e `docker-compose.over
 - [x] DTOs, interfaces de serviço e todos os 8 casos de uso implementados na camada `Application`
 - [x] Persistência (`EF Core` + `PostgreSQL/pgvector` + índice HNSW), repositórios, `UsuarioConfiguration`, migration inicial (`InitialCreate`), segurança (`BCrypt`/`JWT`) e cliente HTTP resiliente na camada `Infrastructure`
 - [x] Endpoints REST, SignalR (`/hubs/presenca`), middleware global de exceções, autenticação JWT e Swagger na camada `Api`
-- [x] Microserviço `vision-service` (Python + FastAPI + InsightFace `buffalo_s`) e orquestração completa via `docker-compose.yml`
+- [x] Microserviço `vision-service` (Python + FastAPI + ONNX Runtime `buffalo_s`) e orquestração completa via `docker-compose.yml`
 - [x] Testes unitários dos casos de uso críticos e regras de domínio (`CadastrarBiometriaUseCase`, `RealizarCheckInFacialUseCase` e `EventoAula` com xUnit + NSubstitute)
 - [x] Geração de relatórios oficiais em PDF por evento (`QuestPDF`), reabertura dentro da janela de validação e exclusão protegida após encerramento
 - [x] Estrutura inicial do frontend Angular 22 e camada `app/core/` (models, services REST, SignalR, `jwtInterceptor` e guards de rota)

@@ -371,3 +371,8 @@ __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
+
+# Publicação local com segredos do MonsterASP.NET
+/publish-monster/
+
+/publish-monster-x64/

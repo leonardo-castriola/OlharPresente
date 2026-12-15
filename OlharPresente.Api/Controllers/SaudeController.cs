@@ -19,13 +19,17 @@ public class SaudeController : ControllerBase
 
     /// <summary>
     /// Verifica a disponibilidade do microserviço de visão computacional (motor de IA),
-    /// útil para indicar warm-up em ambientes gratuitos (ex.: Hugging Face Spaces).
+    /// útil para indicar warm-up em ambientes gratuitos (ex.: Render.com).
     /// </summary>
     [HttpGet("ia")]
     [AllowAnonymous]
     public async Task<IActionResult> VerificarMotorIa(CancellationToken cancellationToken)
     {
-        var urlBase = (_configuration["VisaoComputacional:UrlBase"] ?? "http://localhost:8000").TrimEnd('/');
+        var urlBase = (
+            _configuration["ServicosExternos:VisionServiceUrl"]
+            ?? _configuration["VisaoComputacional:UrlBase"]
+            ?? "http://localhost:8000"
+        ).TrimEnd('/');
         var cronometro = Stopwatch.StartNew();
 
         try
