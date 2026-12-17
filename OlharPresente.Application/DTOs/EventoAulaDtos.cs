@@ -26,6 +26,13 @@ public record AtualizarEventoAulaRequest(
 
 public record ReabrirEventoTemporariamenteRequest(int MinutosAdicionais);
 
+public record AtualizarVisualTotemRequest(
+    string? ImagemBase64,
+    string AjusteImagem = "cover",
+    string CorFundo = "#0f172a",
+    string ModoOperacao = "atendente",
+    int CooldownSegundos = 4);
+
 public record EventoAulaResponse(
     Guid Id,
     string Titulo,
@@ -41,7 +48,12 @@ public record EventoAulaResponse(
     string Apresentador = "",
     bool UsuarioInscrito = false,
     bool PresencaRegistrada = false,
-    DateTime? DataHoraLimiteReabertura = null);
+    DateTime? DataHoraLimiteReabertura = null,
+    string? TotemImagemBase64 = null,
+    string TotemAjusteImagem = "cover",
+    string TotemCorFundo = "#0f172a",
+    string TotemModoOperacao = "atendente",
+    int TotemCooldownSegundos = 4);
 
 public record InscritoPresencaDto(
     Guid InscricaoId,

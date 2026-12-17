@@ -1,4 +1,5 @@
-﻿using OlharPresente.Domain.Enums;
+﻿using System.Text.RegularExpressions;
+using OlharPresente.Domain.Enums;
 using OlharPresente.Domain.Exceptions;
 
 namespace OlharPresente.Domain.Entities;
@@ -11,6 +12,19 @@ public class EventoAula
     public const int TamanhoMaximoApresentador = 150;
     public const int MinutosMinimosReaberturaTemporaria = 1;
     public const int MinutosMaximosReaberturaTemporaria = 1440;
+    public const int TamanhoMaximoTotemImagemBase64 = 4_000_000;
+    public const string TotemCorFundoPadrao = "#0f172a";
+    public const string TotemAjusteImagemPadrao = "cover";
+    public const string TotemModoOperacaoPadrao = "atendente";
+    public const int TotemCooldownSegundosPadrao = 4;
+
+    private static readonly Regex RegexCorHex = new("^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", RegexOptions.Compiled);
+    private static readonly string[] PrefixosImagemDataUrlPermitidos =
+    [
+        "data:image/png;base64,",
+        "data:image/jpeg;base64,",
+        "data:image/webp;base64,"
+    ];
 
     public Guid Id { get; private set; }
     public Guid OrganizadorId { get; private set; }
@@ -25,6 +39,11 @@ public class EventoAula
     public int CapacidadeMaxima { get; private set; }
     public EnumStatusEvento Status { get; private set; }
     public DateTime? DataHoraLimiteReabertura { get; private set; }
+    public string? TotemImagemBase64 { get; private set; }
+    public string TotemAjusteImagem { get; private set; } = TotemAjusteImagemPadrao;
+    public string TotemCorFundo { get; private set; } = TotemCorFundoPadrao;
+    public string TotemModoOperacao { get; private set; } = TotemModoOperacaoPadrao;
+    public int TotemCooldownSegundos { get; private set; } = TotemCooldownSegundosPadrao;
 
     private readonly List<Inscricao> _inscricoes = [];
     public IReadOnlyCollection<Inscricao> Inscricoes => _inscricoes.AsReadOnly();
@@ -223,6 +242,50 @@ public class EventoAula
     {
         if (Status != EnumStatusEvento.Encerrado)
             throw new RegraNegocioException("Os dados do evento só podem ser excluídos após o encerramento do evento.");
+    }
+
+    public void AtualizarVisualTotem(
+        string? imagemBase64,
+        string? ajusteImagem,
+        string? corFundo,
+        string? modoOperacao,
+        int? cooldownSegundos)
+    {
+        if (string.IsNullOrWhiteSpace(imagemBase64))
+        {
+            TotemImagemBase64 = null;
+        }
+        else
+        {
+            var imagemNormalizada = imagemBase64.Trim();
+            if (imagemNormalizada.Length > TamanhoMaximoTotemImagemBase64)
+                throw new RegraNegocioException("A imagem do totem excede o tamanho máximo permitido (~3 MB).");
+
+            var prefixoValido = PrefixosImagemDataUrlPermitidos.Any(p =>
+                imagemNormalizada.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+
+            if (!prefixoValido)
+                throw new RegraNegocioException("Formato de imagem inválido para o totem. Utilize PNG, JPEG ou WebP.");
+
+            TotemImagemBase64 = imagemNormalizada;
+        }
+
+        TotemAjusteImagem = string.Equals(ajusteImagem?.Trim(), "contain", StringComparison.OrdinalIgnoreCase)
+            ? "contain"
+            : TotemAjusteImagemPadrao;
+
+        var corNormalizada = corFundo?.Trim();
+        TotemCorFundo = !string.IsNullOrWhiteSpace(corNormalizada) && RegexCorHex.IsMatch(corNormalizada)
+            ? corNormalizada.ToLowerInvariant()
+            : TotemCorFundoPadrao;
+
+        TotemModoOperacao = string.Equals(modoOperacao?.Trim(), "autoatendimento", StringComparison.OrdinalIgnoreCase)
+            ? "autoatendimento"
+            : TotemModoOperacaoPadrao;
+
+        TotemCooldownSegundos = cooldownSegundos is 3 or 6
+            ? cooldownSegundos.Value
+            : TotemCooldownSegundosPadrao;
     }
 
     public void ValidarJanelaCheckIn(DateTime agoraUtc)

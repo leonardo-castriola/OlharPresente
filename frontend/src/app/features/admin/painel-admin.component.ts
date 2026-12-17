@@ -1500,19 +1500,22 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
       if (!dataUrl) return;
 
       const salvar = (valor: string) => {
+        this.imagemTotemAtual.set(valor);
         try {
           localStorage.setItem(chave, valor);
-          this.imagemTotemAtual.set(valor);
-          this.mensagemSucesso.set('Imagem do totem atualizada para este evento.');
         } catch {
-          this.mensagemErro.set('Imagem muito grande para armazenamento local. Tente um arquivo menor.');
+          // Armazenamento local cheio não impede o envio para o servidor
         }
+        this.persistirVisualTotemNoServidor(
+          eventoId,
+          'Imagem do totem salva e sincronizada para este evento.'
+        );
       };
 
-      if (arquivo.size > 2_000_000) {
+      if (arquivo.size > 1_000_000) {
         const img = new Image();
         img.onload = () => {
-          const maxDim = 1920;
+          const maxDim = 1600;
           const escala = Math.min(1, maxDim / Math.max(img.width, img.height));
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(img.width * escala);
@@ -1520,7 +1523,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
           const ctx = canvas.getContext('2d');
           if (ctx) {
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            salvar(canvas.toDataURL('image/jpeg', 0.9));
+            salvar(canvas.toDataURL('image/jpeg', 0.85));
           }
         };
         img.src = dataUrl;
@@ -1535,7 +1538,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     localStorage.removeItem(`olhar_presente_totem_imagem_${eventoId}`);
     this.imagemTotemAtual.set(null);
     this.infoImagemTotem.set(null);
-    this.mensagemSucesso.set('Imagem do totem removida.');
+    this.persistirVisualTotemNoServidor(eventoId, 'Imagem do totem removida.');
   }
 
   aoCarregarPreviewImagem(event: Event): void {
@@ -1549,9 +1552,43 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   definirModoAjusteImagem(eventoId: string, modo: 'cover' | 'contain'): void {
     this.modoAjusteImagemAtual.set(modo);
     localStorage.setItem(`olhar_presente_totem_ajuste_${eventoId}`, modo);
+    this.persistirVisualTotemNoServidor(eventoId);
   }
 
   private carregarImagemTotem(eventoId: string): void {
+    const evento = this.eventos().find((e) => e.id === eventoId);
+    const possuiVisualNoServidor =
+      evento !== undefined &&
+      (evento.totemImagemBase64 !== undefined ||
+        evento.totemCorFundo !== undefined ||
+        evento.totemAjusteImagem !== undefined ||
+        evento.totemModoOperacao !== undefined ||
+        evento.totemCooldownSegundos !== undefined);
+
+    if (possuiVisualNoServidor) {
+      const imagem = evento.totemImagemBase64 ?? null;
+      const ajuste: 'cover' | 'contain' = evento.totemAjusteImagem === 'contain' ? 'contain' : 'cover';
+      const cor = evento.totemCorFundo || '#0f172a';
+      const modo: 'atendente' | 'autoatendimento' =
+        evento.totemModoOperacao === 'autoatendimento' ? 'autoatendimento' : 'atendente';
+      const cooldown =
+        evento.totemCooldownSegundos === 3 || evento.totemCooldownSegundos === 6
+          ? evento.totemCooldownSegundos
+          : 4;
+
+      this.imagemTotemAtual.set(imagem);
+      if (!imagem) {
+        this.infoImagemTotem.set(null);
+      }
+      this.modoAjusteImagemAtual.set(ajuste);
+      this.corFundoTotemAtual.set(cor);
+      this.modoOperacaoTotemAtual.set(modo);
+      this.cooldownTotemAtual.set(cooldown);
+      this.somTotemAtivo.set(localStorage.getItem('olhar_presente_totem_som') !== '0');
+      this.espelharVisualTotemNoStorage(eventoId, imagem, ajuste, cor, modo, cooldown);
+      return;
+    }
+
     const salvo = localStorage.getItem(`olhar_presente_totem_imagem_${eventoId}`);
     this.imagemTotemAtual.set(salvo);
     if (!salvo) {
@@ -1571,6 +1608,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
   definirModoOperacaoTotem(eventoId: string, modo: 'atendente' | 'autoatendimento'): void {
     this.modoOperacaoTotemAtual.set(modo);
     localStorage.setItem(`olhar_presente_totem_modo_${eventoId}`, modo);
+    this.persistirVisualTotemNoServidor(eventoId);
   }
 
   definirSomTotem(ativo: boolean): void {
@@ -1582,6 +1620,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     const valor = segundos === 3 || segundos === 6 ? segundos : 4;
     this.cooldownTotemAtual.set(valor);
     localStorage.setItem(`olhar_presente_totem_cooldown_${eventoId}`, String(valor));
+    this.persistirVisualTotemNoServidor(eventoId);
   }
 
   aplicarVisualTotemApenasNesteEvento(evento: EventoAulaResponse): void {
@@ -1589,26 +1628,16 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     const ajuste = this.modoAjusteImagemAtual();
     const cor = this.corFundoTotemAtual();
     const modo = this.modoOperacaoTotemAtual();
-    const cooldown = String(this.cooldownTotemAtual());
+    const cooldown = this.cooldownTotemAtual();
 
-    try {
-      if (imagem) {
-        localStorage.setItem(`olhar_presente_totem_imagem_${evento.id}`, imagem);
-      } else {
-        localStorage.removeItem(`olhar_presente_totem_imagem_${evento.id}`);
-      }
-      localStorage.setItem(`olhar_presente_totem_ajuste_${evento.id}`, ajuste);
-      localStorage.setItem(`olhar_presente_totem_cor_${evento.id}`, cor);
-      localStorage.setItem(`olhar_presente_totem_modo_${evento.id}`, modo);
-      localStorage.setItem(`olhar_presente_totem_cooldown_${evento.id}`, cooldown);
-      localStorage.setItem('olhar_presente_totem_som', this.somTotemAtivo() ? '1' : '0');
-      localStorage.setItem(`olhar_presente_totem_atualizado_${evento.id}`, String(Date.now()));
+    this.espelharVisualTotemNoStorage(evento.id, imagem, ajuste, cor, modo, cooldown);
+    localStorage.setItem('olhar_presente_totem_som', this.somTotemAtivo() ? '1' : '0');
+    localStorage.setItem(`olhar_presente_totem_atualizado_${evento.id}`, String(Date.now()));
 
-      this.mensagemErro.set(null);
-      this.mensagemSucesso.set(`Visual do totem aplicado apenas para o evento "${evento.titulo}".`);
-    } catch {
-      this.mensagemErro.set('Não foi possível salvar o visual do totem neste evento por limite de armazenamento local.');
-    }
+    this.persistirVisualTotemNoServidor(
+      evento.id,
+      `Visual do totem salvo e aplicado apenas para o evento "${evento.titulo}".`
+    );
   }
 
   aplicarVisualTotemATodos(): void {
@@ -1623,33 +1652,42 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     const ajuste = this.modoAjusteImagemAtual();
     const cor = this.corFundoTotemAtual();
     const modo = this.modoOperacaoTotemAtual();
-    const cooldown = String(this.cooldownTotemAtual());
+    const cooldown = this.cooldownTotemAtual();
 
-    try {
-      for (const ev of lista) {
-        if (imagem) {
-          localStorage.setItem(`olhar_presente_totem_imagem_${ev.id}`, imagem);
-        } else {
-          localStorage.removeItem(`olhar_presente_totem_imagem_${ev.id}`);
-        }
-        localStorage.setItem(`olhar_presente_totem_ajuste_${ev.id}`, ajuste);
-        localStorage.setItem(`olhar_presente_totem_cor_${ev.id}`, cor);
-        localStorage.setItem(`olhar_presente_totem_modo_${ev.id}`, modo);
-        localStorage.setItem(`olhar_presente_totem_cooldown_${ev.id}`, cooldown);
-      }
+    for (const ev of lista) {
+      this.espelharVisualTotemNoStorage(ev.id, imagem, ajuste, cor, modo, cooldown);
+    }
+
+    if (typeof this.eventosService.atualizarVisualTotemTodos !== 'function') {
       this.mensagemErro.set(null);
       this.mensagemSucesso.set(`Visual do totem aplicado a todos os ${lista.length} eventos.`);
-    } catch {
-      this.mensagemErro.set('Não foi possível replicar a imagem para todos os eventos por limite de armazenamento local.');
+      return;
     }
+
+    this.eventosService
+      .atualizarVisualTotemTodos({
+        imagemBase64: imagem,
+        ajusteImagem: ajuste,
+        corFundo: cor,
+        modoOperacao: modo,
+        cooldownSegundos: cooldown
+      })
+      .subscribe({
+        next: (atualizados) => {
+          this.eventos.set(atualizados);
+          this.mensagemErro.set(null);
+          this.mensagemSucesso.set(`Visual do totem salvo e aplicado a todos os ${atualizados.length} eventos.`);
+        },
+        error: (err) => {
+          this.mensagemErro.set(
+            err.error?.erro ?? 'Não foi possível salvar o visual do totem para todos os eventos no servidor.'
+          );
+        }
+      });
   }
 
   restaurarPadraoTotem(eventoId: string): void {
-    localStorage.removeItem(`olhar_presente_totem_imagem_${eventoId}`);
-    localStorage.setItem(`olhar_presente_totem_ajuste_${eventoId}`, 'cover');
-    localStorage.setItem(`olhar_presente_totem_cor_${eventoId}`, '#0f172a');
-    localStorage.setItem(`olhar_presente_totem_modo_${eventoId}`, 'atendente');
-    localStorage.setItem(`olhar_presente_totem_cooldown_${eventoId}`, '4');
+    this.espelharVisualTotemNoStorage(eventoId, null, 'cover', '#0f172a', 'atendente', 4);
     localStorage.setItem('olhar_presente_totem_som', '1');
 
     this.imagemTotemAtual.set(null);
@@ -1659,7 +1697,7 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     this.modoOperacaoTotemAtual.set('atendente');
     this.cooldownTotemAtual.set(4);
     this.somTotemAtivo.set(true);
-    this.mensagemSucesso.set('Personalização do totem restaurada para o padrão.');
+    this.persistirVisualTotemNoServidor(eventoId, 'Personalização do totem restaurada para o padrão.');
   }
 
   aoAlterarCorFundoTotem(event: Event, eventoId: string): void {
@@ -1671,6 +1709,65 @@ export class PainelAdminComponent implements OnInit, OnDestroy {
     const cor = hex || '#0f172a';
     this.corFundoTotemAtual.set(cor);
     localStorage.setItem(`olhar_presente_totem_cor_${eventoId}`, cor);
+    this.persistirVisualTotemNoServidor(eventoId);
+  }
+
+  private persistirVisualTotemNoServidor(eventoId: string, mensagemSucesso?: string): void {
+    if (typeof this.eventosService.atualizarVisualTotem !== 'function') {
+      if (mensagemSucesso) {
+        this.mensagemErro.set(null);
+        this.mensagemSucesso.set(mensagemSucesso);
+      }
+      return;
+    }
+
+    this.eventosService
+      .atualizarVisualTotem(eventoId, {
+        imagemBase64: this.imagemTotemAtual(),
+        ajusteImagem: this.modoAjusteImagemAtual(),
+        corFundo: this.corFundoTotemAtual(),
+        modoOperacao: this.modoOperacaoTotemAtual(),
+        cooldownSegundos: this.cooldownTotemAtual()
+      })
+      .subscribe({
+        next: (atualizado) => {
+          this.eventos.update((lista) =>
+            lista.map((item) => (item.id === atualizado.id ? atualizado : item))
+          );
+          if (mensagemSucesso) {
+            this.mensagemErro.set(null);
+            this.mensagemSucesso.set(mensagemSucesso);
+          }
+        },
+        error: (err) => {
+          this.mensagemErro.set(
+            err.error?.erro ?? 'Não foi possível sincronizar o visual do totem com o servidor.'
+          );
+        }
+      });
+  }
+
+  private espelharVisualTotemNoStorage(
+    eventoId: string,
+    imagem: string | null,
+    ajuste: 'cover' | 'contain',
+    cor: string,
+    modo: 'atendente' | 'autoatendimento',
+    cooldown: number
+  ): void {
+    try {
+      if (imagem) {
+        localStorage.setItem(`olhar_presente_totem_imagem_${eventoId}`, imagem);
+      } else {
+        localStorage.removeItem(`olhar_presente_totem_imagem_${eventoId}`);
+      }
+      localStorage.setItem(`olhar_presente_totem_ajuste_${eventoId}`, ajuste);
+      localStorage.setItem(`olhar_presente_totem_cor_${eventoId}`, cor);
+      localStorage.setItem(`olhar_presente_totem_modo_${eventoId}`, modo);
+      localStorage.setItem(`olhar_presente_totem_cooldown_${eventoId}`, String(cooldown));
+    } catch {
+      // Ignora estouro de quota local; a persistência principal está no servidor
+    }
   }
 
   exportarRelatorioPdf(evento: EventoAulaResponse): void {

@@ -24,6 +24,11 @@ public class EventoAulaConfiguration : IEntityTypeConfiguration<EventoAula>
         builder.Property(e => e.CapacidadeMaxima).HasColumnName("capacidade_maxima").IsRequired();
         builder.Property(e => e.Status).HasColumnName("status").IsRequired();
         builder.Property(e => e.DataHoraLimiteReabertura).HasColumnName("data_hora_limite_reabertura");
+        builder.Property(e => e.TotemImagemBase64).HasColumnName("totem_imagem_base64").HasColumnType("text");
+        builder.Property(e => e.TotemAjusteImagem).HasColumnName("totem_ajuste_imagem").HasMaxLength(20).HasDefaultValue(EventoAula.TotemAjusteImagemPadrao).IsRequired();
+        builder.Property(e => e.TotemCorFundo).HasColumnName("totem_cor_fundo").HasMaxLength(20).HasDefaultValue(EventoAula.TotemCorFundoPadrao).IsRequired();
+        builder.Property(e => e.TotemModoOperacao).HasColumnName("totem_modo_operacao").HasMaxLength(30).HasDefaultValue(EventoAula.TotemModoOperacaoPadrao).IsRequired();
+        builder.Property(e => e.TotemCooldownSegundos).HasColumnName("totem_cooldown_segundos").HasDefaultValue(EventoAula.TotemCooldownSegundosPadrao).IsRequired();
 
         builder.HasIndex(e => new { e.Status, e.DataHoraInicio });
     }

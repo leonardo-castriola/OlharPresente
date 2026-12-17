@@ -17,7 +17,7 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261206125602_AdicionarReaberturaTemporariaEvento";
+    public override string LastMigrationId => "20261217143859_AdicionarVisualTotemEvento";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -231,6 +231,40 @@ partial class OlharPresenteDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("ToleranciaMinutosDepois")
                     .HasColumnType("integer")
                     .HasColumnName("tolerancia_depois");
+
+                b.Property<string>("TotemAjusteImagem")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasDefaultValue("cover")
+                    .HasColumnName("totem_ajuste_imagem");
+
+                b.Property<int>("TotemCooldownSegundos")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(4)
+                    .HasColumnName("totem_cooldown_segundos");
+
+                b.Property<string>("TotemCorFundo")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasDefaultValue("#0f172a")
+                    .HasColumnName("totem_cor_fundo");
+
+                b.Property<string>("TotemImagemBase64")
+                    .HasColumnType("text")
+                    .HasColumnName("totem_imagem_base64");
+
+                b.Property<string>("TotemModoOperacao")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)")
+                    .HasDefaultValue("atendente")
+                    .HasColumnName("totem_modo_operacao");
 
                 b.HasKey("Id");
 
