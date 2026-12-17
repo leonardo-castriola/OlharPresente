@@ -64,20 +64,7 @@ public class EventosController : ControllerBase
         await eventoRepositorio.EncerrarExpiradosAsync(DateTime.UtcNow, cancellationToken);
         var eventos = await eventoRepositorio.ListarTodosAsync(cancellationToken);
 
-        var resposta = eventos.Select(e => new EventoAulaResponse(
-            e.Id,
-            e.Titulo,
-            e.Descricao,
-            e.Local,
-            e.DataHoraInicio,
-            e.DataHoraFim,
-            e.CapacidadeMaxima,
-            e.Inscricoes.Count(i => i.Status == EnumStatusInscricao.Confirmada),
-            e.Status,
-            e.ToleranciaMinutosAntes,
-            e.ToleranciaMinutosDepois,
-            e.Apresentador,
-            DataHoraLimiteReabertura: e.DataHoraLimiteReabertura)).ToList();
+        var resposta = eventos.Select(MapearEventoAdminResponse).ToList();
 
         return Ok(resposta);
     }
@@ -119,20 +106,58 @@ public class EventosController : ControllerBase
 
         await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
 
-        return Ok(new EventoAulaResponse(
-            evento.Id,
-            evento.Titulo,
-            evento.Descricao,
-            evento.Local,
-            evento.DataHoraInicio,
-            evento.DataHoraFim,
-            evento.CapacidadeMaxima,
-            evento.Inscricoes.Count(i => i.Status == EnumStatusInscricao.Confirmada),
-            evento.Status,
-            evento.ToleranciaMinutosAntes,
-            evento.ToleranciaMinutosDepois,
-            evento.Apresentador,
-            DataHoraLimiteReabertura: evento.DataHoraLimiteReabertura));
+        return Ok(MapearEventoAdminResponse(evento));
+    }
+
+    [HttpPut("{eventoId:guid}/visual-totem")]
+    [Authorize(Roles = "Administrador")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<ActionResult<EventoAulaResponse>> AtualizarVisualTotem(
+        Guid eventoId,
+        [FromBody] AtualizarVisualTotemRequest request,
+        [FromServices] IEventoAulaRepositorio eventoRepositorio,
+        [FromServices] IUnitOfWork unitOfWork,
+        CancellationToken cancellationToken)
+    {
+        var evento = await eventoRepositorio.ObterComInscricoesAsync(eventoId, cancellationToken)
+            ?? throw new RegraNegocioException("Evento não encontrado.");
+
+        evento.AtualizarVisualTotem(
+            request.ImagemBase64,
+            request.AjusteImagem,
+            request.CorFundo,
+            request.ModoOperacao,
+            request.CooldownSegundos);
+
+        await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+
+        return Ok(MapearEventoAdminResponse(evento));
+    }
+
+    [HttpPut("visual-totem/todos")]
+    [Authorize(Roles = "Administrador")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<ActionResult<IReadOnlyList<EventoAulaResponse>>> AtualizarVisualTotemTodos(
+        [FromBody] AtualizarVisualTotemRequest request,
+        [FromServices] IEventoAulaRepositorio eventoRepositorio,
+        [FromServices] IUnitOfWork unitOfWork,
+        CancellationToken cancellationToken)
+    {
+        var eventos = await eventoRepositorio.ListarTodosAsync(cancellationToken);
+
+        foreach (var evento in eventos)
+        {
+            evento.AtualizarVisualTotem(
+                request.ImagemBase64,
+                request.AjusteImagem,
+                request.CorFundo,
+                request.ModoOperacao,
+                request.CooldownSegundos);
+        }
+
+        await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
+
+        return Ok(eventos.Select(MapearEventoAdminResponse).ToList());
     }
 
     [HttpDelete("{eventoId:guid}")]
@@ -215,20 +240,7 @@ public class EventosController : ControllerBase
         evento.ReabrirPorTempoDeterminado(DateTime.UtcNow, request.MinutosAdicionais);
         await unitOfWork.SalvarAlteracoesAsync(cancellationToken);
 
-        return Ok(new EventoAulaResponse(
-            evento.Id,
-            evento.Titulo,
-            evento.Descricao,
-            evento.Local,
-            evento.DataHoraInicio,
-            evento.DataHoraFim,
-            evento.CapacidadeMaxima,
-            evento.Inscricoes.Count(i => i.Status == EnumStatusInscricao.Confirmada),
-            evento.Status,
-            evento.ToleranciaMinutosAntes,
-            evento.ToleranciaMinutosDepois,
-            evento.Apresentador,
-            DataHoraLimiteReabertura: evento.DataHoraLimiteReabertura));
+        return Ok(MapearEventoAdminResponse(evento));
     }
 
     [HttpPost("{eventoId:guid}/inscrever")]
@@ -295,6 +307,27 @@ public class EventosController : ControllerBase
 
         return File(pdfBytes, "application/pdf", nomeArquivo);
     }
+
+    private static EventoAulaResponse MapearEventoAdminResponse(Domain.Entities.EventoAula e) =>
+        new(
+            e.Id,
+            e.Titulo,
+            e.Descricao,
+            e.Local,
+            e.DataHoraInicio,
+            e.DataHoraFim,
+            e.CapacidadeMaxima,
+            e.Inscricoes.Count(i => i.Status == EnumStatusInscricao.Confirmada),
+            e.Status,
+            e.ToleranciaMinutosAntes,
+            e.ToleranciaMinutosDepois,
+            e.Apresentador,
+            DataHoraLimiteReabertura: e.DataHoraLimiteReabertura,
+            TotemImagemBase64: e.TotemImagemBase64,
+            TotemAjusteImagem: e.TotemAjusteImagem,
+            TotemCorFundo: e.TotemCorFundo,
+            TotemModoOperacao: e.TotemModoOperacao,
+            TotemCooldownSegundos: e.TotemCooldownSegundos);
 
     private static string GerarSlugArquivo(string titulo)
     {

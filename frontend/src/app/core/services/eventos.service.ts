@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import {
   AtualizarEventoAulaRequest,
+  AtualizarVisualTotemRequest,
   CriarEventoAulaRequest,
   EventoAulaResponse,
   InscritoPresencaDto
@@ -27,6 +28,14 @@ export class EventosService {
 
   atualizar(eventoId: string, request: AtualizarEventoAulaRequest) {
     return this.http.put<EventoAulaResponse>(`${this.baseUrl}/${eventoId}`, request);
+  }
+
+  atualizarVisualTotem(eventoId: string, request: AtualizarVisualTotemRequest) {
+    return this.http.put<EventoAulaResponse>(`${this.baseUrl}/${eventoId}/visual-totem`, request);
+  }
+
+  atualizarVisualTotemTodos(request: AtualizarVisualTotemRequest) {
+    return this.http.put<EventoAulaResponse[]>(`${this.baseUrl}/visual-totem/todos`, request);
   }
 
   excluir(eventoId: string) {

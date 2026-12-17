@@ -942,6 +942,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
           return;
         }
 
+        this.aplicarVisualDoEvento(encontrado);
         this.atualizarLimitesJanela(encontrado);
 
         if (this.verificarSeExpirou()) {
@@ -1636,6 +1637,7 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
         const encontrado = lista.find((e) => e.id === eventoId) ?? null;
         if (!encontrado) return;
         this.evento.set(encontrado);
+        this.aplicarVisualDoEvento(encontrado);
         this.atualizarLimitesJanela(encontrado);
         if (this.verificarSeExpirou()) {
           await this.encerrarPorExpiracao();
@@ -1675,6 +1677,26 @@ export class TotemPortariaComponent implements OnInit, OnDestroy {
     } else {
       this.limiteEncerramentoMs = null;
       this.horarioFechamentoCheckIn.set(null);
+    }
+  }
+
+  private aplicarVisualDoEvento(ev: EventoAulaResponse): void {
+    if (ev.totemImagemBase64 !== undefined) {
+      this.imagemBannerUrl.set(ev.totemImagemBase64 ?? null);
+    }
+    if (ev.totemAjusteImagem !== undefined) {
+      this.modoAjusteImagem.set(ev.totemAjusteImagem === 'contain' ? 'contain' : 'cover');
+    }
+    if (ev.totemCorFundo !== undefined) {
+      this.corFundoTotem.set(ev.totemCorFundo || '#0f172a');
+    }
+    if (ev.totemModoOperacao !== undefined) {
+      this.modoOperacao.set(ev.totemModoOperacao === 'autoatendimento' ? 'autoatendimento' : 'atendente');
+    }
+    if (ev.totemCooldownSegundos !== undefined) {
+      this.cooldownAutoatendimentoSeg.set(
+        ev.totemCooldownSegundos === 3 || ev.totemCooldownSegundos === 6 ? ev.totemCooldownSegundos : 4
+      );
     }
   }
 

@@ -19,6 +19,14 @@ export interface CriarEventoAulaRequest {
 
 export type AtualizarEventoAulaRequest = CriarEventoAulaRequest;
 
+export interface AtualizarVisualTotemRequest {
+  imagemBase64: string | null;
+  ajusteImagem: 'cover' | 'contain';
+  corFundo: string;
+  modoOperacao: 'atendente' | 'autoatendimento';
+  cooldownSegundos: number;
+}
+
 export interface EventoAulaResponse {
   id: string;
   titulo: string;
@@ -35,6 +43,11 @@ export interface EventoAulaResponse {
   usuarioInscrito?: boolean;
   presencaRegistrada?: boolean;
   dataHoraLimiteReabertura?: string | null;
+  totemImagemBase64?: string | null;
+  totemAjusteImagem?: 'cover' | 'contain';
+  totemCorFundo?: string;
+  totemModoOperacao?: 'atendente' | 'autoatendimento';
+  totemCooldownSegundos?: number;
 }
 
 export interface InscritoPresencaDto {
